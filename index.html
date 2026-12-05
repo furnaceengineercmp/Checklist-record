@@ -207,6 +207,56 @@ tr.dash-row.progress td:first-child{box-shadow:inset 3px 0 0 var(--accent);} tr.
 .rel-sec-h h3{margin:0;font-size:16px;}
 .rel-note{font-size:11.5px;color:var(--muted);margin-top:6px;}
 .rel-svg{width:100%;height:auto;display:block;}
+.rel-exp-bar{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;margin:14px 0 0;}
+.rel-exp-fld{display:inline-flex;gap:6px;align-items:center;font-size:13px;}
+.rel-exp-fld select,.rel-exp-bar2 select{width:auto;}
+.rel-exp-bar2{display:flex;gap:8px 10px;flex-wrap:wrap;align-items:center;margin:0 0 10px;}
+/* --- export (PDF / gambar): elemen khusus berlatar putih, bertema terang --- */
+#rel-export-root{display:none;}
+.rel-export-light{--bg:#f4f6f8;--panel:#ffffff;--text:#1c2530;--muted:#6b7684;--border:#dde3ea;--accent:#2563eb;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--head:#eef2f7;--input-bg:#ffffff;--shadow:none;background:#fff;color:#1c2530;padding:18px 20px;font-size:13px;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;}
+body.rel-capturing #rel-export-root{display:block;position:absolute;left:-20000px;top:0;width:1100px;}
+#rel-export-root .rel-exp-head h1{font-size:21px;margin:0 0 4px;}
+#rel-export-root .dash-card{cursor:default;}
+#rel-export-root .chart-wrap,#rel-export-root .dash-card{box-shadow:none;}
+@page rel{size:A4 landscape;margin:10mm;}
+@media print{
+  body.rel-printing > *:not(#rel-export-root){display:none !important;}
+  body.rel-printing{background:#fff;}
+  body.rel-printing #rel-export-root{display:block;page:rel;width:auto;padding:0;}
+  #rel-export-root, #rel-export-root *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  #rel-export-root .chart-wrap,#rel-export-root .rel-two,#rel-export-root tr,#rel-export-root .dash-cards{break-inside:avoid;}
+  #rel-export-root .rel-sec-h{break-after:avoid;}
+}
+/* ===== Banner berjalan: abnormal shift sebelumnya ===== */
+.abn-wrap{position:sticky;z-index:40;margin:0 0 12px;}
+.abn-banner{display:flex;align-items:center;gap:10px;border:1.5px solid var(--border);border-radius:12px;padding:8px 12px;box-shadow:0 6px 18px rgba(15,23,42,.18);cursor:pointer;overflow:hidden;font-size:13.5px;}
+.abn-banner.abn-X{background:linear-gradient(rgba(220,38,38,.13),rgba(220,38,38,.13)),var(--panel);border-color:var(--bad);}
+.abn-banner.abn-O{background:linear-gradient(rgba(217,119,6,.14),rgba(217,119,6,.14)),var(--panel);border-color:var(--warn);}
+.abn-banner.abn-ok{background:linear-gradient(rgba(22,163,74,.13),rgba(22,163,74,.13)),var(--panel);border-color:var(--ok);color:var(--ok);font-weight:600;}
+.abn-banner.abn-info{background:var(--panel);color:var(--muted);}
+.abn-track{flex:1;overflow:hidden;white-space:nowrap;min-width:0;}
+.abn-marquee{display:inline-flex;white-space:nowrap;animation:abn-scroll 40s linear infinite;will-change:transform;}
+.abn-copy{display:inline-block;min-width:100vw;padding-right:60px;}
+.abn-banner:hover .abn-marquee,.abn-banner:focus .abn-marquee{animation-play-state:paused;}
+@keyframes abn-scroll{from{transform:translateX(0);}to{transform:translateX(-50%);}}
+.abn-seg{margin-right:44px;}
+.abn-seg b.x{color:var(--bad);}
+.abn-seg b.o{color:var(--warn);}
+.abn-lead{margin-right:30px;font-weight:700;}
+.abn-btn{flex:none;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--border);color:var(--text);}
+.abn-detail{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:41;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 8px 22px rgba(15,23,42,.18);padding:10px 12px;max-height:45vh;overflow:auto;font-size:13px;}
+.abn-detail[hidden]{display:none;}
+.abn-item{padding:7px 0;border-bottom:1px solid var(--border);}
+.abn-item:last-of-type{border-bottom:none;}
+.abn-item .sub{font-size:12px;color:var(--muted);}
+@media (prefers-reduced-motion:reduce){
+  .abn-marquee{animation:none;white-space:normal;}
+  .abn-track{white-space:normal;}
+  .abn-copy{min-width:0;}
+  .abn-copy[aria-hidden="true"]{display:none;}
+}
+.abn-note{border:1.5px solid var(--bad);border-radius:12px;padding:9px 12px;margin:0 0 12px;font-size:13px;background:linear-gradient(rgba(220,38,38,.1),rgba(220,38,38,.1)),var(--panel);}
+@media print{.abn-wrap{display:none !important;}}
 </style>
 </head>
 <body data-theme="light">
@@ -1055,16 +1105,33 @@ async function openDashboardRow(i){
  * ====================================================================== *
  * Data dari action "getReliability". Satu "kejadian" = satu equipment /
  * material yang berstatus X atau O sampai kembali V. Semua filter, donat,
- * pareto, dan daftar dihitung di sini dari daftar kejadian itu, sehingga
- * mengubah centang tidak perlu memanggil server lagi. */
+ * pareto, ranking, dan daftar dihitung di sini dari daftar kejadian itu,
+ * jadi mengubah centang tidak perlu memanggil server lagi.
+ * Semua bagian laporan dibuat oleh fungsi relHtml...() yang menghasilkan
+ * teks HTML - dipakai bersama oleh tampilan layar dan Export PDF/Gambar,
+ * sehingga isi export selalu sama dengan layar. */
 const REL_COLORS = ["#2563eb","#dc2626","#16a34a","#d97706","#7c3aed","#0891b2","#db2777","#65a30d","#ea580c","#4f46e5","#0d9488","#a16207","#be123c","#475569","#9333ea","#0369a1","#15803d"];
 const REL_STATE = {
   abnormal:   {label:"Belum tertangani (X)", short:"Belum tertangani", cls:"bad"},
   tertangani: {label:"Tertangani (O)",       short:"Tertangani",       cls:"warn"},
   normal:     {label:"Kembali normal (V)",   short:"Kembali normal",   cls:"ok"}
 };
-let REL = {data:null, start:"", end:"", hideChk:{}, inclHandled:true, showEquip:false, equipOff:{}, equipQ:"",
-  f:{state:"all", shift:"", chk:"", q:""}, limit:100, view:[], scrollY:0};
+const REL_LEVELS = {
+  kat:  {label:"Kategori",  hint:"judul kelompok di checklist, mis. Ladel car, Fume hood, Stasiun Hidrolik, Mud/Clay Gun"},
+  pos:  {label:"Pos pemeriksaan", hint:"sub-bagian di dalam kategori, mis. rell, jalur N2, Pompa Oli"},
+  item: {label:"Item pemeriksaan", hint:"setiap baris pemeriksaan di checklist"}
+};
+const REL_METRICS = {
+  avgNormal:  "Rata-rata sampai kembali normal",
+  avgHandled: "Rata-rata sampai ditangani",
+  maxNormal:  "Terlama sampai kembali normal",
+  maxHandled: "Terlama sampai ditangani"
+};
+const REL_EXP_N = [10, 20, 30, 50, 100, 200, "all"];
+const REL_FONT = "Segoe UI, Roboto, Arial, sans-serif";
+let REL = {data:null, start:"", end:"", hideChk:{}, inclHandled:true, showEquip:false,
+  level:"kat", equipOff:{kat:{}, pos:{}, item:{}}, equipQ:"", topDonut:10, topPareto:15, durMetric:"avgNormal",
+  f:{state:"all", shift:"", chk:"", q:""}, limit:100, view:[], scrollY:0, expN:20, expEq:true, expList:true};
 
 const relEsc = dashEsc;
 const relAttr = s => dashEsc(s).replace(/"/g,"&quot;");
@@ -1130,6 +1197,10 @@ async function loadReliability(){
   }
 }
 
+function relExpOptions(){
+  return REL_EXP_N.map(n=>`<option value="${n}" ${String(REL.expN)===String(n)?"selected":""}>${n==="all" ? "Semua" : n+" terakhir"}</option>`).join("");
+}
+
 function renderRelBody(){
   const d = REL.data, body = relById("rel-body");
   if(!d || !body) return;
@@ -1147,6 +1218,16 @@ function renderRelBody(){
       <button class="btn secondary" style="padding:3px 10px;font-size:12px;" onclick="relChkAll(true)">Semua</button>
       <button class="btn secondary" style="padding:3px 10px;font-size:12px;" onclick="relChkAll(false)">Kosongkan</button>
     </div>
+    <div class="chart-wrap rel-exp-bar">
+      <b>📤 Export laporan</b>
+      <label class="rel-exp-fld">Jumlah kejadian di daftar <select class="rel-exp-n" onchange="relSetExpN(this.value)">${relExpOptions()}</select></label>
+      <label class="type-chk"><input type="checkbox" ${REL.expEq?"checked":""} onchange="REL.expEq=this.checked"> Sertakan detail equipment/material</label>
+      <label class="type-chk"><input type="checkbox" ${REL.expList?"checked":""} onchange="REL.expList=this.checked"> Sertakan daftar kejadian</label>
+      <button class="btn secondary" style="padding:5px 12px;" onclick="relExport('pdf','all')">📄 Export PDF</button>
+      <button class="btn secondary" style="padding:5px 12px;" onclick="relExport('png','all')">🖼️ Export Gambar</button>
+      <span class="rel-exp-msg rel-note" style="margin:0;"></span>
+      <div class="rel-note" style="flex-basis:100%;margin:0;">Isi laporan mengikuti filter checklist di atas (kotak centangnya sendiri tidak ikut dicetak; nama checklist ditulis sebagai teks).</div>
+    </div>
     <div id="rel-cards"></div>
     <div id="rel-chk"></div>
     <div id="rel-shift"></div>
@@ -1161,8 +1242,7 @@ function relRenderAll(){
 
 /* ---------- data helpers ---------- */
 function relList(){ return REL.data.episodes.filter(e=>!REL.hideChk[e.key]); }
-// Dasar untuk donat/pareto: bila "sertakan tertangani" mati, hanya kejadian
-// yang pernah berstatus X.
+// Dasar donat/pareto: bila "sertakan tertangani" mati, hanya kejadian yang pernah berstatus X.
 function relBase(){ return relList().filter(e=>REL.inclHandled || e.hadX); }
 function relCounts(list){
   const c = {total:list.length, abnormal:0, tertangani:0, normal:0, recs:{}, hSum:0, hN:0, nSum:0, nN:0};
@@ -1175,16 +1255,15 @@ function relCounts(list){
   c.recCount = Object.keys(c.recs).length;
   return c;
 }
+const relR1 = v => String(Math.round(v*10)/10).replace(".",",");
 function relDur(shifts){
   if(shifts == null) return "-";
   if(shifts <= 0) return "shift yang sama";
-  const d = Math.round(shifts/3*10)/10;
-  return shifts + " shift (≈ " + String(d).replace(".",",") + " hari)";
+  return shifts + " shift (≈ " + relR1(shifts/3) + " hari)";
 }
 function relAvg(sum, n){
   if(!n) return "-";
-  const s = sum/n, d = s/3;
-  return (Math.round(s*10)/10).toString().replace(".",",") + " shift (≈ " + (Math.round(d*10)/10).toString().replace(".",",") + " hari)";
+  return relR1(sum/n) + " shift (≈ " + relR1(sum/n/3) + " hari)";
 }
 function relColorOfChk(key){
   const i = REL.data.checklists.findIndex(c=>c.key===key);
@@ -1192,14 +1271,56 @@ function relColorOfChk(key){
 }
 function relShort(s, n){ s = String(s||""); return s.length > n ? s.slice(0,n-1)+"…" : s; }
 
+// Nama equipment/material pada tingkat tertentu, persis dari checklist:
+// kat = judul kategori, pos = kategori › pos, item = kategori › pos › item.
+function relEqPath(e, level){
+  const k = (e.kat||"").trim(), p = (e.pos||"").trim(), i = (e.item||"").trim();
+  const dd = arr => arr.filter((x,ix)=> x && (ix===0 || x.toLowerCase() !== String(arr[ix-1]).toLowerCase()));
+  if(level === "kat") return k || p || i || e.equip;
+  if(level === "pos") return dd([k,p]).join(" › ") || i || e.equip;
+  return e.equip || dd([k,p,i]).join(" › ");
+}
+function relEqId(e, level){ return e.key + "|" + level + "|" + (level==="item" ? e.idx : relEqPath(e, level)); }
+function relEqGroups(list, level){
+  const m = {};
+  list.forEach(e=>{
+    const id = relEqId(e, level);
+    const o = m[id] = m[id] || {id:id, key:e.key, title:e.title, label:relEqPath(e, level), list:[]};
+    o.list.push(e);
+  });
+  return Object.keys(m).map(id=>{ const o = m[id]; o.c = relCounts(o.list); o.n = o.c.total; return o; })
+    .sort((a,b)=>b.n-a.n || a.label.localeCompare(b.label));
+}
+function relEquipStats(){ return relEqGroups(relBase(), REL.level); }
+function relEqOff(id){ return REL.showEquip && !!REL.equipOff[REL.level][id]; }
+function relEquipAllowed(e){ return !relEqOff(relEqId(e, REL.level)); }
+
+// Statistik durasi dalam shift. Kejadian yang belum selesai dihitung sampai
+// SEKARANG (ageShifts) dan ditandai "masih berjalan".
+function relDurStats(list){
+  let hS=0, nS=0, hMax=0, nMax=0, run=0;
+  list.forEach(e=>{
+    const age = e.ageShifts || 0;
+    const hh = e.handled ? e.handled.shifts : (e.normal ? e.normal.shifts : age);
+    const nn = e.normal ? e.normal.shifts : age;
+    hS += hh; nS += nn;
+    if(hh > hMax) hMax = hh;
+    if(nn > nMax) nMax = nn;
+    if(!e.normal) run++;
+  });
+  const n = list.length || 1;
+  return {n:list.length, avgH:hS/n, avgN:nS/n, maxH:hMax, maxN:nMax, run:run};
+}
+
 /* ---------- aksi filter ---------- */
 function relSetChk(k, checked){ REL.hideChk[k] = !checked; REL.limit = 100; relRenderAll(); }
 function relChkAll(show){
   REL.data.checklists.forEach(c=>{ REL.hideChk[c.key] = !show; });
-  document.querySelectorAll("#rel-body .type-chk input").forEach(i=>{ i.checked = show; });
+  document.querySelectorAll("#rel-body .type-chk-bar input").forEach(i=>{ i.checked = show; });
   REL.limit = 100; relRenderAll();
 }
 function relSetIncl(v){ REL.inclHandled = !!v; relRenderChk(); relRenderShift(); relRenderEquip(); }
+function relSetMetric(v){ REL.durMetric = v; relRenderChk(); if(REL.showEquip) relRenderEqCharts(); }
 function relGoState(s){
   REL.f.state = s; REL.limit = 100; relRenderList();
   const b = relById("rel-list"); if(b) b.scrollIntoView({behavior:"smooth", block:"start"});
@@ -1208,24 +1329,9 @@ function relGoChk(key){
   REL.f.chk = key; REL.limit = 100; relRenderList();
   const b = relById("rel-list"); if(b) b.scrollIntoView({behavior:"smooth", block:"start"});
 }
-
-/* ---------- kartu ringkasan ---------- */
-function relRenderCards(){
-  const box = relById("rel-cards"); if(!box) return;
-  const list = relList(), c = relCounts(list);
-  let recTotal = 0;
-  REL.data.checklists.forEach(ch=>{ if(!REL.hideChk[ch.key]) recTotal += (REL.data.recordCount[ch.key]||0); });
-  const card = (num, lbl, cls, st)=>`<div class="dash-card ${cls}" ${st?`onclick="relGoState('${st}')"`:`style="cursor:default;"`}><div class="num" style="${num.length>9?'font-size:15px;line-height:1.5;':''}">${num}</div><div class="lbl">${lbl}</div></div>`;
-  box.innerHTML = `
-    <div class="dash-cards">
-      ${card(c.total, "Total kejadian abnormal", "", "all")}
-      ${card(c.recCount, "Checklist (tanggal×shift) yang ada abnormal, dari "+recTotal+" yang terisi", "", "")}
-      ${card(c.abnormal, "Belum tertangani (X)", "c-belum", "abnormal")}
-      ${card(c.tertangani, "Tertangani, belum normal (O)", "c-salah", "tertangani")}
-      ${card(c.normal, "Sudah kembali normal (V)", "c-selesai", "normal")}
-      ${card(relAvg(c.hSum, c.hN), "Rata-rata sampai ditangani ("+c.hN+" kejadian)", "", "")}
-      ${card(relAvg(c.nSum, c.nN), "Rata-rata sampai kembali normal ("+c.nN+" kejadian)", "", "")}
-    </div>`;
+function relSetExpN(v){
+  REL.expN = v === "all" ? "all" : Number(v);
+  document.querySelectorAll(".rel-exp-n").forEach(s=>{ s.value = v; });
 }
 
 /* ---------- SVG: donat & pareto ---------- */
@@ -1240,7 +1346,7 @@ function relDonut(slices, centerNote){
     off += len;
     return out;
   }).join("");
-  return `<svg class="rel-svg" viewBox="0 0 200 200" style="max-width:260px;margin:0 auto;" role="img" aria-label="Grafik donat">
+  return `<svg class="rel-svg" viewBox="0 0 200 200" font-family="${REL_FONT}" style="max-width:260px;margin:0 auto;" role="img" aria-label="Grafik donat">
     ${arcs}
     <text x="100" y="98" text-anchor="middle" font-size="28" font-weight="700" style="fill:var(--text)">${total}</text>
     <text x="100" y="117" text-anchor="middle" font-size="11" style="fill:var(--muted)">${relEsc(centerNote||"kejadian")}</text>
@@ -1254,19 +1360,23 @@ function relNiceStep(v){
   return Math.max(1, nf*mag);
 }
 // items: [{label,value}] - diurutkan menurun, dipotong max batang (sisanya "Lainnya").
-function relPareto(items, max){
+function relPareto(items, max, ix){
   max = max || 15;
-  let arr = items.filter(x=>x.value>0).sort((a,b)=>b.value-a.value);
-  if(!arr.length) return `<div class="msg info">Tidak ada data abnormal pada filter ini.</div>`;
-  if(arr.length > max){
-    const rest = arr.slice(max-1).reduce((s,x)=>s+x.value,0);
-    arr = arr.slice(0,max-1).concat([{label:"Lainnya ("+(items.filter(x=>x.value>0).length-(max-1))+")", value:rest}]);
+  const pos = items.filter(x=>x.value>0).sort((a,b)=>b.value-a.value);
+  if(!pos.length) return `<div class="msg info">Tidak ada data abnormal pada filter ini.</div>`;
+  let arr = pos;
+  if(pos.length > max){
+    const rest = pos.slice(max-1).reduce((s,x)=>s+x.value,0);
+    arr = pos.slice(0,max-1).concat([{label:"Lainnya ("+(pos.length-(max-1))+")", value:rest}]);
   }
   const total = arr.reduce((s,x)=>s+x.value,0);
-  const W = 760, H = 340, L = 46, R = 46, T = 16, B = 118;
-  const pw = W-L-R, ph = H-T-B, n = arr.length, bw = pw/n;
-  const step = relNiceStep(arr[0].value > 1 ? Math.max(...arr.map(x=>x.value)) : 4);
-  const nm = Math.max(step, step*Math.ceil(Math.max(...arr.map(x=>x.value))/step));
+  const n = arr.length;
+  const L = 46, R = 46, T = 16, B = 118;
+  const W = Math.max(760, n*34 + L + R), H = 340;
+  const pw = W-L-R, ph = H-T-B, bw = pw/n;
+  const vmax = Math.max(...arr.map(x=>x.value));
+  const step = relNiceStep(vmax);
+  const nm = Math.max(step, step*Math.ceil(vmax/step));
   let g = "";
   for(let v=0; v<=nm+0.001; v+=step){
     const y = T + ph*(1 - v/nm);
@@ -1291,7 +1401,8 @@ function relPareto(items, max){
     dots += `<circle cx="${cx}" cy="${cy}" r="3.5" style="fill:var(--warn)"><title>Kumulatif ${cp}%</title></circle>`;
     labels += `<text transform="translate(${cx},${T+ph+12}) rotate(-40)" text-anchor="end" font-size="10.5" style="fill:var(--text)"><title>${relAttr(x.label)}</title>${relEsc(relShort(x.label, 26))}</text>`;
   });
-  return `<div style="overflow-x:auto;"><svg class="rel-svg" viewBox="0 0 ${W} ${H}" style="min-width:560px;" role="img" aria-label="Diagram pareto">
+  const minW = ix && n > 16 ? `min-width:${W}px;` : "min-width:" + (ix ? 560 : 0) + "px;";
+  return `<div style="overflow-x:auto;"><svg class="rel-svg" viewBox="0 0 ${W} ${H}" font-family="${REL_FONT}" style="${minW}" role="img" aria-label="Diagram pareto">
     ${g}${bars}<polyline points="${pts.join(" ")}" fill="none" stroke-width="2" style="stroke:var(--warn)"/>${dots}${labels}
   </svg></div>
   <div class="chart-legend" style="margin:6px 0 0;"><span class="chart-leg"><i class="seg" style="background:var(--accent)"></i>Jumlah kejadian (sumbu kiri)</span><span class="chart-leg"><i class="seg" style="background:var(--warn)"></i>Kumulatif % (sumbu kanan, garis putus = 80%)</span></div>`;
@@ -1300,16 +1411,59 @@ function relPareto(items, max){
 function relLegend(slices, onclickFn){
   const total = slices.reduce((s,x)=>s+x.value,0) || 1;
   return slices.map(s=>`
-    <div class="rel-leg-row" ${s.key && onclickFn ? `onclick="${onclickFn}('${relAttr(s.key)}')" title="Klik untuk lihat daftarnya"` : ""}>
+    <div class="rel-leg-row" ${s.key && onclickFn ? `onclick="${onclickFn}('${relAttr(s.key)}')" title="Klik untuk lihat daftarnya"` : `style="cursor:default;"`}>
       <i class="rel-sw" style="background:${s.color}"></i>
       <div><div>${relEsc(s.label)}</div>${s.sub?`<div class="sub">${relEsc(s.sub)}</div>`:""}</div>
       <div class="v">${s.value} <span style="color:var(--muted);font-weight:400;">(${Math.round(s.value*100/total)}%)</span></div>
     </div>`).join("");
 }
 
-/* ---------- per checklist: donat + pareto ---------- */
-function relRenderChk(){
-  const box = relById("rel-chk"); if(!box) return;
+/* ---------- ranking waktu terlama (10 teratas) ---------- */
+function relFmtS(v, run){
+  return `${relR1(v)} shift<div class="rel-note" style="margin:0;">≈ ${relR1(v/3)} hari</div>`;
+}
+function relHtmlLongest(title, rows, ix, firstColLabel){
+  const m = REL.durMetric;
+  rows = rows.map(r=>Object.assign({d:relDurStats(r.list)}, r));
+  const pick = d => m==="avgHandled" ? d.avgH : m==="maxNormal" ? d.maxN : m==="maxHandled" ? d.maxH : d.avgN;
+  rows.sort((a,b)=> pick(b.d) - pick(a.d) || b.d.n - a.d.n);
+  const top = rows.slice(0, 10);
+  const sel = ix ? `<select onchange="relSetMetric(this.value)" style="width:auto;min-width:250px;">${Object.keys(REL_METRICS).map(k=>`<option value="${k}" ${k===m?"selected":""}>Urutkan: ${REL_METRICS[k]}</option>`).join("")}</select>`
+    : `<span class="rel-note" style="margin:0;">Diurutkan: ${relEsc(REL_METRICS[m])}</span>`;
+  const hl = key => (key===m ? ' style="background:rgba(37,99,235,.09);font-weight:700;"' : "");
+  const body = top.map((r,i)=>`<tr>
+      <td>${i+1}</td>
+      <td>${relEsc(r.label)}${r.sub?`<div class="rel-note" style="margin:0;">${relEsc(r.sub)}</div>`:""}</td>
+      <td>${r.d.n}</td>
+      <td${hl("avgHandled")}>${relFmtS(r.d.avgH)}</td>
+      <td${hl("avgNormal")}>${relFmtS(r.d.avgN)}</td>
+      <td${hl("maxHandled")}>${relFmtS(r.d.maxH)}</td>
+      <td${hl("maxNormal")}>${relFmtS(r.d.maxN)}</td>
+      <td>${r.d.run ? `<span class="rel-badge bad">${r.d.run}</span>` : "-"}</td></tr>`).join("");
+  return `<div class="rel-sec-h"><h3>${title}</h3>${sel}</div>
+    ${top.length ? `<div style="overflow-x:auto;"><table class="chk-table"><thead><tr><th>#</th><th>${relEsc(firstColLabel)}</th><th>Kejadian</th><th>Rata-rata ditangani</th><th>Rata-rata kembali normal</th><th>Terlama ditangani</th><th>Terlama kembali normal</th><th>Masih berjalan</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="rel-note">Satuan shift (1 hari = 3 shift). Kejadian yang belum selesai dihitung sampai saat ini dan dihitung sebagai "masih berjalan". Kejadian yang langsung kembali normal tanpa tercatat O dihitung ditangani saat kembali normal.</div>`
+    : `<div class="msg info">Tidak ada data.</div>`}`;
+}
+
+/* ---------- builder HTML bagian-bagian laporan ---------- */
+function relHtmlCards(ix){
+  const list = relList(), c = relCounts(list);
+  let recTotal = 0;
+  REL.data.checklists.forEach(ch=>{ if(!REL.hideChk[ch.key]) recTotal += (REL.data.recordCount[ch.key]||0); });
+  const card = (num, lbl, cls, st)=>`<div class="dash-card ${cls}" ${ix && st ? `onclick="relGoState('${st}')"` : `style="cursor:default;"`}><div class="num" style="${String(num).length>9?'font-size:15px;line-height:1.5;':''}">${num}</div><div class="lbl">${lbl}</div></div>`;
+  return `<div class="dash-cards">
+      ${card(c.total, "Total kejadian abnormal", "", "all")}
+      ${card(c.recCount, "Checklist (tanggal×shift) yang ada abnormal, dari "+recTotal+" yang terisi", "", "")}
+      ${card(c.abnormal, "Belum tertangani (X)", "c-belum", "abnormal")}
+      ${card(c.tertangani, "Tertangani, belum normal (O)", "c-salah", "tertangani")}
+      ${card(c.normal, "Sudah kembali normal (V)", "c-selesai", "normal")}
+      ${card(relAvg(c.hSum, c.hN), "Rata-rata sampai ditangani ("+c.hN+" kejadian)", "", "")}
+      ${card(relAvg(c.nSum, c.nN), "Rata-rata sampai kembali normal ("+c.nN+" kejadian)", "", "")}
+    </div>`;
+}
+
+function relHtmlChk(ix){
   const base = relBase();
   const by = {};
   base.forEach(e=>{ (by[e.key] = by[e.key] || {key:e.key, title:e.title, list:[]}).list.push(e); });
@@ -1318,21 +1472,25 @@ function relRenderChk(){
     return {key:k, label:by[k].title, value:c.total, color:relColorOfChk(k),
       sub:`X belum ${c.abnormal} · O tertangani ${c.tertangani} · V normal ${c.normal}`};
   }).sort((a,b)=>b.value-a.value);
-  box.innerHTML = `
-    <div class="rel-sec-h">
-      <h3>Checklist dengan Abnormal Terbanyak</h3>
-      <label class="type-chk"><input type="checkbox" ${REL.inclHandled?"checked":""} onchange="relSetIncl(this.checked)"> Sertakan yang sudah tertangani (O)</label>
-    </div>
+  const incl = ix
+    ? `<label class="type-chk"><input type="checkbox" ${REL.inclHandled?"checked":""} onchange="relSetIncl(this.checked)"> Sertakan yang sudah tertangani (O)</label>`
+    : "";
+  const longRows = Object.keys(REL.data.checklists.length ? relList().reduce((m,e)=>{m[e.key]=1;return m;},{}) : {}).map(k=>{
+    const l = relList().filter(e=>e.key===k);
+    return {label:l[0].title, sub:"", list:l};
+  });
+  return `
+    <div class="rel-sec-h"><h3>Checklist dengan Abnormal Terbanyak</h3>${incl}</div>
     <div class="rel-note" style="margin:-2px 0 8px;">${REL.inclHandled ? "Menghitung semua kejadian (X maupun O)." : "Hanya kejadian yang pernah berstatus X (abnormal belum tertangani)."}</div>
     <div class="rel-two">
       <div class="chart-wrap">${relDonut(slices, "kejadian")}</div>
-      <div class="chart-wrap">${slices.length ? relLegend(slices, "relGoChk") : `<div class="msg info">Tidak ada data.</div>`}</div>
+      <div class="chart-wrap">${slices.length ? relLegend(slices, ix ? "relGoChk" : null) : `<div class="msg info">Tidak ada data.</div>`}</div>
     </div>
     <div class="rel-sec-h"><h3>Diagram Pareto per Checklist</h3></div>
-    <div class="chart-wrap">${relPareto(slices.map(s=>({label:s.label, value:s.value})), 17)}</div>`;
+    <div class="chart-wrap">${relPareto(slices.map(s=>({label:s.label, value:s.value})), 17, ix)}</div>
+    ${relHtmlLongest("10 Checklist dengan Waktu Terlama (abnormal → tertangani / kembali normal)", longRows, ix, "Checklist")}`;
 }
 
-/* ---------- per shift & per group ---------- */
 function relBarRows(rows){
   const max = Math.max(1, ...rows.map(r=>r.c.total));
   const top = Math.max(...rows.map(r=>r.c.total));
@@ -1344,15 +1502,14 @@ function relBarRows(rows){
       <div class="rel-bar-tot">${c.total}</div></div>`;
   }).join("");
 }
-function relRenderShift(){
-  const box = relById("rel-shift"); if(!box) return;
+function relHtmlShift(){
   const base = relBase();
   const shiftRows = ["Pagi","Siang","Malam"].map(s=>({label:"Shift "+s, c:relCounts(base.filter(e=>e.shift===s))}));
   const grpRows = ["1","2","3","4"].map(g=>({label:"Group "+g, c:relCounts(base.filter(e=>String(e.group)===g))}));
   const noGrp = base.filter(e=>!e.group || !/^[1-4]$/.test(String(e.group)));
   if(noGrp.length) grpRows.push({label:"Tanpa group", c:relCounts(noGrp)});
   const legend = `<div class="chart-legend"><span class="chart-leg"><i class="seg" style="background:var(--bad)"></i>Belum tertangani (X)</span><span class="chart-leg"><i class="seg" style="background:var(--warn)"></i>Tertangani (O)</span><span class="chart-leg"><i class="seg" style="background:var(--ok)"></i>Kembali normal (V)</span></div>`;
-  box.innerHTML = `
+  return `
     <div class="rel-sec-h"><h3>Shift yang Sering Melaporkan Abnormal</h3></div>
     <div class="chart-wrap">${legend}
       ${base.length ? relBarRows(shiftRows) : `<div class="msg info">Tidak ada data abnormal pada filter ini.</div>`}
@@ -1361,38 +1518,84 @@ function relRenderShift(){
     </div>`;
 }
 
-/* ---------- detail per equipment / material (bisa dibuka-tutup) ---------- */
-function relEquipStats(){
-  const m = {};
-  relBase().forEach(e=>{
-    const id = e.key+"|"+e.idx;
-    const o = m[id] = m[id] || {id:id, key:e.key, title:e.title, label:e.equip, list:[]};
-    o.list.push(e);
-  });
-  return Object.keys(m).map(id=>{ const o = m[id]; o.c = relCounts(o.list); o.n = o.c.total; return o; })
-    .sort((a,b)=>b.n-a.n || a.label.localeCompare(b.label));
+// Donat + pareto + ranking waktu terlama per equipment/material (tingkat REL.level).
+function relHtmlEquipCharts(ix){
+  const eq = relEquipStats().filter(o=>!relEqOff(o.id));
+  const label = o => o.label + " — " + o.title;
+  const topN = REL.topDonut;
+  const top = eq.slice(0, topN), rest = eq.slice(topN);
+  const slices = top.map((o,i)=>({key:"", label:label(o), value:o.n, color:REL_COLORS[i%REL_COLORS.length],
+    sub:`X belum ${o.c.abnormal} · O tertangani ${o.c.tertangani} · V normal ${o.c.normal}`}));
+  if(rest.length) slices.push({key:"", label:"Lainnya ("+rest.length+" "+REL_LEVELS[REL.level].label.toLowerCase()+")", value:rest.reduce((s,o)=>s+o.n,0), color:"#94a3b8",
+    sub:"gabungan di luar "+topN+" teratas — naikkan pilihan Top di atas untuk merincinya"});
+  const longGroups = relEqGroups(relList().filter(relEquipAllowed), REL.level)
+    .map(o=>({label:o.label, sub:o.title, list:o.list}));
+  return `
+    <div class="rel-sec-h"><h3>${relEsc(REL_LEVELS[REL.level].label)} dengan Abnormal Terbanyak</h3></div>
+    <div class="rel-two">
+      <div class="chart-wrap">${relDonut(slices, "kejadian")}</div>
+      <div class="chart-wrap">${slices.length ? relLegend(slices, null) : `<div class="msg info">Pilih minimal satu equipment.</div>`}</div>
+    </div>
+    <div class="rel-sec-h"><h3>Diagram Pareto per ${relEsc(REL_LEVELS[REL.level].label)}</h3></div>
+    <div class="chart-wrap">${relPareto(eq.map(o=>({label:label(o), value:o.n})), REL.topPareto, ix)}</div>
+    ${relHtmlLongest("10 "+relEsc(REL_LEVELS[REL.level].label)+" dengan Waktu Terlama (abnormal → tertangani / kembali normal)", longGroups, ix, REL_LEVELS[REL.level].label)}`;
 }
-function relEquipAllowed(e){ return !REL.showEquip || !REL.equipOff[e.key+"|"+e.idx]; }
+
+function relHtmlListTable(rows, ix){
+  const span = (x)=> x ? `${relEsc(relDur(x.shifts))}<div class="rel-note" style="margin:0;">${relEsc(x.tanggal)} · ${relEsc(x.shift)}</div>` : "";
+  const body = rows.map((e,i)=>{
+    const st = REL_STATE[e.state];
+    const handledCell = e.handled ? span(e.handled)
+      : (e.state === "abnormal" ? `<span style="color:var(--bad);">Belum ditangani</span><div class="rel-note" style="margin:0;">sudah ${relEsc(relDur(e.ageShifts))}</div>` : "-");
+    const normalCell = e.normal ? span(e.normal)
+      : `<span style="color:var(--muted);">Belum normal</span><div class="rel-note" style="margin:0;">sudah ${relEsc(relDur(e.ageShifts))}</div>`;
+    const click = ix ? ` class="dash-row" tabindex="0" onclick="relOpenRow(${i})" onkeydown="if(event.key==='Enter')relOpenRow(${i})" title="Klik untuk membuka checklist ini"` : "";
+    return `<tr${click}>
+      <td style="white-space:nowrap;">${relEsc(e.tanggal)}</td>
+      <td>${relEsc(e.shift)}${e.group?`<div class="rel-note" style="margin:0;">Group ${relEsc(e.group)}</div>`:""}</td>
+      <td>${relEsc(e.title)}</td>
+      <td>${relEsc(e.equip)}</td>
+      <td><span class="rel-badge ${st.cls}">${relEsc(st.short)}</span></td>
+      <td>${handledCell}</td><td>${normalCell}</td>
+      <td style="max-width:220px;">${relEsc(e.comment||"")}</td></tr>`;
+  }).join("");
+  return `<div style="overflow-x:auto;"><table class="chk-table"><thead><tr><th>Tanggal</th><th>Shift</th><th>Checklist</th><th>Equipment / Material</th><th>Status</th><th>Ditangani setelah</th><th>Kembali normal setelah</th><th>Catatan</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+/* ---------- render ke layar ---------- */
+function relRenderCards(){ const b = relById("rel-cards"); if(b) b.innerHTML = relHtmlCards(true); }
+function relRenderChk(){ const b = relById("rel-chk"); if(b) b.innerHTML = relHtmlChk(true); }
+function relRenderShift(){ const b = relById("rel-shift"); if(b) b.innerHTML = relHtmlShift(); }
 
 function relToggleEquip(){ REL.showEquip = !REL.showEquip; relRenderEquip(); relRenderList(); }
+function relSetLevel(l){ REL.level = l; REL.equipQ = ""; relRenderEquip(); relRenderList(); }
+function relSetTop(which, v){ REL[which] = Number(v); relRenderEqCharts(); }
 
 function relRenderEquip(){
   const box = relById("rel-equip"); if(!box) return;
   let html = `<div class="rel-sec-h"><h3>Detail per Equipment / Material</h3>
     <button class="btn secondary" style="padding:4px 12px;font-size:12.5px;" onclick="relToggleEquip()">${REL.showEquip ? "🙈 Sembunyikan detail" : "👁️ Tampilkan detail"}</button></div>`;
   if(!REL.showEquip){
-    html += `<div class="rel-note" style="margin-top:-2px;">Disembunyikan supaya halaman ringan. Klik "Tampilkan detail" untuk melihat donat & pareto per equipment/material, dan memilih equipment tertentu.</div>`;
+    html += `<div class="rel-note" style="margin-top:-2px;">Disembunyikan supaya halaman ringan. Klik "Tampilkan detail" untuk melihat donat, pareto, dan ranking waktu terlama per kategori / pos / item pemeriksaan di checklist, serta memilih equipment tertentu.</div>`;
     box.innerHTML = html; return;
   }
+  const lv = Object.keys(REL_LEVELS).map(k=>`<button class="btn ${k===REL.level?"":"secondary"}" style="padding:4px 12px;font-size:12.5px;" onclick="relSetLevel('${k}')">${relEsc(REL_LEVELS[k].label)}</button>`).join(" ");
+  const topSel = (which, opts)=>`<select onchange="relSetTop('${which}',this.value)" style="width:auto;">${opts.map(n=>`<option value="${n}" ${REL[which]===n?"selected":""}>${n>=999?"Semua":n}</option>`).join("")}</select>`;
   html += `
     <div class="chart-wrap">
+      <div style="display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+        <span style="font-size:12.5px;color:var(--muted);">Tingkat detail:</span>${lv}
+        <span style="font-size:12.5px;color:var(--muted);margin-left:6px;">Top donat</span>${topSel("topDonut",[5,8,10,12,15])}
+        <span style="font-size:12.5px;color:var(--muted);">Top pareto</span>${topSel("topPareto",[10,15,20,30,50,999])}
+      </div>
+      <div class="rel-note" style="margin:0 0 8px;"><b>${relEsc(REL_LEVELS[REL.level].label)}</b> = ${relEsc(REL_LEVELS[REL.level].hint)}. Hanya yang pernah abnormal / tertangani pada periode ini yang muncul.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
-        <input type="text" id="rel-eq-q" placeholder="Cari equipment / material..." value="${relAttr(REL.equipQ)}" oninput="relEquipQ(this.value)" style="flex:1;min-width:180px;">
+        <input type="text" id="rel-eq-q" placeholder="Cari di daftar..." value="${relAttr(REL.equipQ)}" oninput="relEquipQ(this.value)" style="flex:1;min-width:180px;">
         <button class="btn secondary" style="padding:4px 12px;font-size:12.5px;" onclick="relEquipAll(true)">Pilih semua</button>
         <button class="btn secondary" style="padding:4px 12px;font-size:12.5px;" onclick="relEquipAll(false)">Kosongkan</button>
       </div>
       <div class="rel-eq-list" id="rel-eq-list"></div>
-      <div class="rel-note">Daftar ini hanya berisi equipment/material yang pernah abnormal pada periode & checklist terpilih. Pilihan di sini juga menyaring daftar kejadian di bawah.</div>
+      <div class="rel-note">Pilihan di sini juga menyaring daftar kejadian di bawah dan isi export.</div>
     </div>
     <div id="rel-eq-charts"></div>`;
   box.innerHTML = html;
@@ -1404,36 +1607,21 @@ function relRenderEqPicker(){
   const q = REL.equipQ.trim().toLowerCase();
   const eq = relEquipStats().filter(o=>!q || (o.label+" "+o.title).toLowerCase().indexOf(q) !== -1);
   box.innerHTML = eq.length ? eq.map(o=>`
-    <label class="rel-eq"><input type="checkbox" data-id="${relAttr(o.id)}" ${REL.equipOff[o.id]?"":"checked"} onchange="relSetEquip(this.dataset.id,this.checked)">
+    <label class="rel-eq"><input type="checkbox" data-id="${relAttr(o.id)}" ${REL.equipOff[REL.level][o.id]?"":"checked"} onchange="relSetEquip(this.dataset.id,this.checked)">
       <span>${relEsc(o.label)} <span class="t">· ${relEsc(o.title)}</span></span><span class="n">${o.n}</span></label>`).join("")
-    : `<div class="msg info" style="margin:6px;">Tidak ada equipment/material yang cocok.</div>`;
+    : `<div class="msg info" style="margin:6px;">Tidak ada yang cocok.</div>`;
 }
 function relSetEquip(id, checked){
-  if(checked) delete REL.equipOff[id]; else REL.equipOff[id] = true;
+  if(checked) delete REL.equipOff[REL.level][id]; else REL.equipOff[REL.level][id] = true;
   relRenderEqCharts(); relRenderList();
 }
 function relEquipAll(show){
-  relEquipStats().forEach(o=>{ if(show) delete REL.equipOff[o.id]; else REL.equipOff[o.id] = true; });
+  relEquipStats().forEach(o=>{ if(show) delete REL.equipOff[REL.level][o.id]; else REL.equipOff[REL.level][o.id] = true; });
   relRenderEqPicker(); relRenderEqCharts(); relRenderList();
 }
 function relRenderEqCharts(){
   const box = relById("rel-eq-charts"); if(!box) return;
-  const eq = relEquipStats().filter(o=>!REL.equipOff[o.id]);
-  const label = o => o.label + " — " + o.title;
-  const TOP = 10;
-  const top = eq.slice(0, TOP);
-  const rest = eq.slice(TOP);
-  const slices = top.map((o,i)=>({key:"", label:label(o), value:o.n, color:REL_COLORS[i%REL_COLORS.length],
-    sub:`X belum ${o.c.abnormal} · O tertangani ${o.c.tertangani} · V normal ${o.c.normal}`}));
-  if(rest.length) slices.push({key:"", label:"Lainnya ("+rest.length+" equipment)", value:rest.reduce((s,o)=>s+o.n,0), color:"#94a3b8", sub:""});
-  box.innerHTML = `
-    <div class="rel-sec-h"><h3>Equipment / Material dengan Abnormal Terbanyak</h3></div>
-    <div class="rel-two">
-      <div class="chart-wrap">${relDonut(slices, "kejadian")}</div>
-      <div class="chart-wrap">${slices.length ? relLegend(slices, null) : `<div class="msg info">Pilih minimal satu equipment.</div>`}</div>
-    </div>
-    <div class="rel-sec-h"><h3>Diagram Pareto per Equipment / Material</h3></div>
-    <div class="chart-wrap">${relPareto(eq.map(o=>({label:label(o), value:o.n})), 15)}</div>`;
+  box.innerHTML = relHtmlEquipCharts(true);
 }
 
 /* ---------- daftar kejadian ---------- */
@@ -1457,7 +1645,14 @@ function relRenderList(){
         <option value="">Semua checklist</option>
         ${REL.data.checklists.filter(c=>!REL.hideChk[c.key]).map(c=>`<option value="${relAttr(c.key)}">${relEsc(c.title)}</option>`).join("")}
       </select>
-      <input type="text" id="rel-f-q" placeholder="Cari equipment / catatan..." value="${relAttr(f.q)}" oninput="relSetF('q',this.value,true)" style="flex:1.4;min-width:170px;">
+      <input type="text" id="rel-f-q" placeholder="Cari equipment / catatan..." value="${relAttr(f.q)}" oninput="relSetF('q',this.value)" style="flex:1.4;min-width:170px;">
+    </div>
+    <div class="rel-exp-bar2">
+      <span style="font-size:12.5px;font-weight:700;">📤 Export daftar ini:</span>
+      <select class="rel-exp-n" onchange="relSetExpN(this.value)" style="width:auto;">${relExpOptions()}</select>
+      <button class="btn secondary" style="padding:4px 12px;font-size:12.5px;" onclick="relExport('pdf','list')">📄 PDF</button>
+      <button class="btn secondary" style="padding:4px 12px;font-size:12.5px;" onclick="relExport('png','list')">🖼️ Gambar</button>
+      <span class="rel-exp-msg rel-note" style="margin:0;"></span>
     </div>
     <div id="rel-list-body"></div>`;
   relById("rel-f-state").value = f.state;
@@ -1466,7 +1661,7 @@ function relRenderList(){
   relById("rel-f-chk").value = f.chk;
   relRenderListBody();
 }
-function relSetF(which, val, keepFocus){
+function relSetF(which, val){
   REL.f[which] = val; REL.limit = 100;
   relRenderListBody();
 }
@@ -1487,25 +1682,9 @@ function relRenderListBody(){
   const box = relById("rel-list-body"); if(!box) return;
   const all = relListFiltered();
   REL.view = all.slice(0, REL.limit);
-  const span = (x)=> x ? `${relEsc(relDur(x.shifts))}<div class="rel-note" style="margin:0;">${relEsc(x.tanggal)} · ${relEsc(x.shift)}</div>` : "";
-  const rows = REL.view.map((e,i)=>{
-    const st = REL_STATE[e.state];
-    const handledCell = e.handled ? span(e.handled)
-      : (e.state === "abnormal" ? `<span style="color:var(--bad);">Belum ditangani</span><div class="rel-note" style="margin:0;">sudah ${relEsc(relDur(e.ageShifts))}</div>` : "-");
-    const normalCell = e.normal ? span(e.normal)
-      : `<span style="color:var(--muted);">Belum normal</span><div class="rel-note" style="margin:0;">sudah ${relEsc(relDur(e.ageShifts))}</div>`;
-    return `<tr class="dash-row" tabindex="0" onclick="relOpenRow(${i})" onkeydown="if(event.key==='Enter')relOpenRow(${i})" title="Klik untuk membuka checklist ini">
-      <td style="white-space:nowrap;">${relEsc(e.tanggal)}</td>
-      <td>${relEsc(e.shift)}${e.group?`<div class="rel-note" style="margin:0;">Group ${relEsc(e.group)}</div>`:""}</td>
-      <td>${relEsc(e.title)}</td>
-      <td>${relEsc(e.equip)}</td>
-      <td><span class="rel-badge ${st.cls}">${relEsc(st.short)}</span></td>
-      <td>${handledCell}</td><td>${normalCell}</td>
-      <td style="max-width:220px;">${relEsc(e.comment||"")}</td></tr>`;
-  }).join("");
   box.innerHTML = all.length ? `
     <div class="rel-note" style="margin:0 0 6px;">${all.length} kejadian${all.length>REL.view.length?` (menampilkan ${REL.view.length} terbaru)`:""}. Klik baris untuk membuka checklist pada tanggal & shift itu.</div>
-    <div style="overflow-x:auto;"><table class="chk-table"><thead><tr><th>Tanggal</th><th>Shift</th><th>Checklist</th><th>Equipment / Material</th><th>Status</th><th>Ditangani setelah</th><th>Kembali normal setelah</th><th>Catatan</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${relHtmlListTable(REL.view, true)}
     ${all.length>REL.view.length?`<div style="text-align:center;margin-top:10px;"><button class="btn secondary" onclick="REL.limit+=200;relRenderListBody()">Tampilkan lebih banyak</button></div>`:""}`
     : `<div class="msg info">Tidak ada kejadian yang cocok dengan filter.</div>`;
 }
@@ -1525,6 +1704,228 @@ async function relOpenRow(i){
     await openChecklistDirect();
   }catch(err){
     alert("Gagal membuka checklist: " + err.message);
+  }
+}
+
+/* ======================================================================
+ * ================= EXPORT PDF / GAMBAR ================================
+ * ====================================================================== *
+ * Laporan dibangun sebagai elemen khusus (#rel-export-root) berlatar putih
+ * dan bertema terang, TANPA kotak centang filter. PDF memakai dialog cetak
+ * browser (pilih "Simpan sebagai PDF"); Gambar memakai html2canvas yang
+ * dimuat dari internet saat pertama kali dipakai. */
+function relExportMsg(t){
+  document.querySelectorAll(".rel-exp-msg").forEach(s=>{ s.textContent = t || ""; });
+}
+function relFileName(scope){
+  return "Equipment-Reliability" + (scope==="list" ? "_Daftar" : "") + "_" + REL.data.startDate + "_sd_" + REL.data.endDate;
+}
+function relBuildExportHtml(scope){
+  const d = REL.data;
+  const shown = d.checklists.filter(c=>!REL.hideChk[c.key]);
+  const chkTxt = shown.length === d.checklists.length ? "Semua checklist (" + shown.length + ")" : (shown.map(c=>c.title).join(", ") || "-");
+  const all = relListFiltered();
+  const n = REL.expN === "all" ? all.length : Math.min(REL.expN, all.length);
+  const rows = all.slice(0, n);
+  const f = REL.f;
+  const fTxt = [
+    "Status: " + (({all:"Semua", belum:"Belum normal (X + O)", abnormal:"Belum tertangani (X)", tertangani:"Tertangani (O)", normal:"Kembali normal (V)"})[f.state] || "Semua"),
+    "Shift: " + (f.shift || "Semua"),
+    "Checklist: " + (f.chk ? ((d.checklists.find(c=>c.key===f.chk)||{}).title || f.chk) : "Semua"),
+    f.q ? "Pencarian: \"" + f.q + "\"" : ""
+  ].filter(Boolean).join(" · ");
+  const head = `<div class="rel-exp-head">
+      <h1>${scope==="list" ? "Daftar Kejadian Abnormal / Tertangani" : "Laporan Equipment Reliability"}</h1>
+      <div>Periode <b>${relEsc(d.startDate)}</b> s/d <b>${relEsc(d.endDate)}</b> (${d.days} hari) · ${relEsc(chkTxt)}</div>
+      <div class="rel-note" style="margin:2px 0 0;">Dibuat ${relEsc(new Date().toLocaleString("id-ID"))}${SESSION && SESSION.fullName ? " oleh " + relEsc(SESSION.fullName) : ""} · Aplikasi Checklist Furnace Area</div>
+    </div>`;
+  const listSec = `<div class="rel-sec-h"><h3>Daftar Kejadian Abnormal / Tertangani</h3></div>
+    <div class="rel-note" style="margin:0 0 6px;">${n} kejadian terbaru dari ${all.length} kejadian yang cocok filter daftar. ${relEsc(fTxt)}</div>
+    ${rows.length ? relHtmlListTable(rows, false) : `<div class="msg info">Tidak ada kejadian.</div>`}`;
+  if(scope === "list") return head + listSec;
+  return head + relHtmlCards(false) + relHtmlChk(false) + relHtmlShift()
+    + (REL.expEq ? `<div class="rel-sec-h"><h3>Detail per Equipment / Material — tingkat ${relEsc(REL_LEVELS[REL.level].label)}</h3></div>` + relHtmlEquipCharts(false) : "")
+    + (REL.expList ? listSec : "");
+}
+// SVG tidak mewarisi variabel CSS saat di-render sebagai gambar, jadi nilainya diganti angka warna.
+function relResolveSvgVars(root){
+  const cs = getComputedStyle(root);
+  root.querySelectorAll("svg, svg *").forEach(n=>{
+    const st = n.getAttribute("style");
+    if(st && st.indexOf("var(") !== -1){
+      n.setAttribute("style", st.replace(/var\(--([\w-]+)\)/g, (m, name)=> cs.getPropertyValue("--"+name).trim() || m));
+    }
+  });
+}
+function relPrepareExport(scope, cls){
+  let root = relById("rel-export-root");
+  if(!root){ root = document.createElement("div"); root.id = "rel-export-root"; document.body.appendChild(root); }
+  root.className = "rel-export-light";
+  root.innerHTML = relBuildExportHtml(scope);
+  document.body.classList.add(cls);
+  relResolveSvgVars(root);
+  return root;
+}
+function relEndExport(cls){
+  document.body.classList.remove(cls);
+  const root = relById("rel-export-root");
+  if(root) root.innerHTML = "";
+}
+function relLoadScript(src){
+  return new Promise((res, rej)=>{
+    if(window.html2canvas) return res();
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = ()=> window.html2canvas ? res() : rej(new Error("Pustaka gambar tidak termuat."));
+    s.onerror = ()=> rej(new Error("Gagal memuat pustaka gambar. Pastikan perangkat terhubung ke internet."));
+    document.head.appendChild(s);
+  });
+}
+function relDownloadBlob(blob, name){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+
+async function relExport(kind, scope){
+  if(!REL.data) return;
+  const fname = relFileName(scope);
+  if(kind === "pdf"){
+    relExportMsg("Menyiapkan laporan...");
+    relPrepareExport(scope, "rel-printing");
+    const oldTitle = document.title;
+    document.title = fname;
+    const done = ()=>{
+      window.removeEventListener("afterprint", done);
+      relEndExport("rel-printing");
+      document.title = oldTitle;
+      relExportMsg("");
+    };
+    window.addEventListener("afterprint", done);
+    setTimeout(()=>{
+      window.print();
+      if(!/iPad|iPhone|iPod/.test(navigator.userAgent)) setTimeout(done, 300);
+    }, 250);
+    return;
+  }
+  // Gambar (PNG)
+  relExportMsg("Menyiapkan gambar...");
+  try{
+    await relLoadScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
+    const root = relPrepareExport(scope, "rel-capturing");
+    await new Promise(r=>setTimeout(r, 250));
+    const w = root.offsetWidth, h = root.scrollHeight;
+    const scale = Math.max(0.5, Math.min(2, Math.sqrt(60e6 / (w*h))));
+    const canvas = await html2canvas(root, {scale:scale, backgroundColor:"#ffffff", useCORS:true, logging:false, windowWidth:w});
+    const PART = 14000, parts = Math.ceil(canvas.height / PART);
+    for(let i=0; i<parts; i++){
+      const y = i*PART, ph = Math.min(PART, canvas.height - y);
+      const c = document.createElement("canvas");
+      c.width = canvas.width; c.height = ph;
+      c.getContext("2d").drawImage(canvas, 0, y, canvas.width, ph, 0, 0, canvas.width, ph);
+      const blob = await new Promise(r=>c.toBlob(r, "image/png"));
+      relDownloadBlob(blob, fname + (parts>1 ? "_bagian" + (i+1) : "") + ".png");
+      if(parts > 1) await new Promise(r=>setTimeout(r, 400));
+    }
+    relExportMsg(parts>1 ? "Selesai ("+parts+" gambar karena panjang)." : "Selesai.");
+    setTimeout(()=>relExportMsg(""), 4000);
+  }catch(e){
+    relExportMsg("");
+    alert("Gagal membuat gambar: " + e.message);
+  }finally{
+    relEndExport("rel-capturing");
+  }
+}
+
+/* ======================================================================
+ * ============ BANNER BERJALAN: ABNORMAL SHIFT SEBELUMNYA ==============
+ * ====================================================================== *
+ * Tampil untuk SEMUA role di atas form checklist (melayang di bawah topbar).
+ * Data dari action "getOpenAbnormal": item yang masih X (abnormal belum
+ * tertangani) atau O (tertangani tapi belum kembali V) pada catatan SEBELUM
+ * shift yang sedang dibuka. Bila semua sudah normal -> teks hijau.
+ * Gagal memuat = diam (banner tidak muncul), form tetap normal. */
+const ABN_BULAN = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+function abnTgl(s){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||""));
+  return m ? Number(m[3]) + " " + ABN_BULAN[Number(m[2])-1] + " " + m[1] : String(s||"");
+}
+function abnDur(n){
+  n = Number(n) || 0;
+  return n <= 0 ? "shift yang sama" : n + " shift (≈ " + String(Math.round(n/3*10)/10).replace(".",",") + " hari)";
+}
+async function loadOpenAbnormal(tanggal, shift){
+  CURRENT.openAbn = null;
+  try{
+    CURRENT.openAbn = await api("getOpenAbnormal", {checklistName: CURRENT.checklistKey, tanggal: tanggal, shift: shift});
+  }catch(e){ CURRENT.openAbn = null; }
+}
+function abnWhen(x){
+  return "Shift " + dashEsc(x.shift) + " (" + dashEsc((x.jam||"").replace("-","–")) + "), " + dashEsc(abnTgl(x.tanggal)) + (x.group ? ", Group " + dashEsc(x.group) : "");
+}
+function abnBannerHtml(){
+  const r = CURRENT.openAbn;
+  const info = r && r.checklists && r.checklists[CURRENT.checklistKey];
+  if(!info) return "";
+  const items = info.items || [];
+  const last = info.last;
+  let cls, content, detail = "";
+  if(!items.length){
+    if(last){
+      cls = "ok";
+      content = `<span class="abn-seg">✅ Shift sebelumnya dilaporkan NORMAL — tidak ada abnormal yang tersisa. Laporan terakhir: ${abnWhen(last)}.</span>`;
+      detail = `<div class="abn-item">Tidak ada item berstatus X (abnormal) maupun O (menunggu normal) pada catatan ${r.lookbackDays} hari sebelum shift ini.</div>`;
+    }else{
+      cls = "info";
+      content = `<span class="abn-seg">ℹ️ Belum ada laporan sebelumnya untuk checklist ini dalam ${r.lookbackDays} hari terakhir.</span>`;
+    }
+  }else{
+    const nX = items.filter(i=>i.state==="abnormal").length, nO = items.length - nX;
+    cls = nX ? "X" : "O";
+    const lead = `<span class="abn-lead">⚠️ PERHATIAN: ${nX ? nX + " abnormal belum tertangani" : ""}${nX && nO ? " & " : ""}${nO ? nO + " tertangani, menunggu kembali normal" : ""} dari shift sebelumnya</span>`;
+    const seg = items.map(it=>`<span class="abn-seg"><b class="${it.state==="abnormal"?"x":"o"}">${it.state==="abnormal" ? "🔴 ABNORMAL BELUM TERTANGANI" : "🟠 TERTANGANI, MENUNGGU NORMAL"}</b> ${dashEsc(it.equip)} — dilaporkan ${abnWhen(it)} · sudah ${dashEsc(abnDur(it.ageShifts))}${it.note ? " · Catatan: " + dashEsc(it.note) : ""}</span>`).join("");
+    content = lead + seg;
+    detail = items.map(it=>`<div class="abn-item">
+        <b style="color:var(--${it.state==="abnormal"?"bad":"warn"});">${it.state==="abnormal" ? "🔴 Abnormal belum tertangani (X)" : "🟠 Tertangani, menunggu kembali normal (O)"}</b><br>
+        ${dashEsc(it.equip)}
+        <div class="sub">Dilaporkan ${abnWhen(it)} · sudah ${dashEsc(abnDur(it.ageShifts))}${it.note ? "<br>Catatan: " + dashEsc(it.note) : ""}</div></div>`).join("")
+      + `<div class="sub" style="margin-top:6px;">Berdasarkan catatan ${r.lookbackDays} hari sebelum shift yang sedang dibuka.${last ? " Laporan terakhir sebelum shift ini: " + abnWhen(last) + "." : ""}</div>`;
+  }
+  const plainLen = content.replace(/<[^>]+>/g, "").length;
+  const dur = Math.min(260, Math.max(18, Math.round(plainLen * 0.14)));
+  const top = (document.querySelector(".topbar") || {}).offsetHeight || 52;
+  return `<div class="abn-wrap no-print" id="abn-wrap" style="top:${top}px;">
+    <div class="abn-banner abn-${cls}" role="status" aria-live="polite" tabindex="0" ${detail ? `onclick="abnToggle()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abnToggle();}" title="Klik untuk melihat rincian. Arahkan kursor untuk menghentikan teks berjalan."` : ""}>
+      <div class="abn-track"><div class="abn-marquee" style="animation-duration:${dur}s"><span class="abn-copy">${content}</span><span class="abn-copy" aria-hidden="true">${content}</span></div></div>
+      ${detail ? `<div class="abn-btn" id="abn-btn">Rincian ▾</div>` : ""}
+    </div>
+    ${detail ? `<div class="abn-detail" id="abn-detail" hidden>${detail}</div>` : ""}
+  </div>`;
+}
+function abnToggle(){
+  const d = document.getElementById("abn-detail"), b = document.getElementById("abn-btn");
+  if(!d) return;
+  d.hidden = !d.hidden;
+  if(b) b.textContent = d.hidden ? "Rincian ▾" : "Tutup ▴";
+}
+
+// Lencana di daftar "Pilih Checklist": checklist mana yang masih punya abnormal.
+async function loadPickerAbnormal(){
+  let r;
+  try{ r = await api("getOpenAbnormal", {}); }catch(e){ return; }
+  const names = [];
+  Object.keys(r.checklists || {}).forEach(k=>{
+    const c = r.checklists[k];
+    const slot = document.querySelector('.chk-abn[data-k="' + k + '"]');
+    if(!slot || !(c.nAbnormal || c.nTertangani)) return;
+    slot.innerHTML = (c.nAbnormal ? `<span class="rel-badge bad">⚠️ ${c.nAbnormal} abnormal belum tertangani</span> ` : "")
+      + (c.nTertangani ? `<span class="rel-badge warn">${c.nTertangani} tertangani, menunggu normal</span>` : "");
+    names.push(dashEsc(c.title) + " (" + (c.nAbnormal + c.nTertangani) + ")");
+  });
+  const note = document.getElementById("abn-picker-note");
+  if(note && names.length){
+    note.innerHTML = `<div class="abn-note">⚠️ <b>Masih ada abnormal yang belum kembali normal</b> pada: ${names.join(", ")}.<br><span style="color:var(--muted);font-size:12px;">Buka checklistnya untuk melihat rincian: item, shift, jam kerja, group, dan tanggal laporannya (berdasarkan ${r.lookbackDays} hari terakhir).</span></div>`;
   }
 }
 
@@ -1599,7 +2000,7 @@ async function renderChecklistPicker(){
     if(op) used[op.id] = op;
     return `
     <div class="chk-item${op ? " has-op" : ""}"${op ? ` style="--oc:${op.color};"` : ""} onclick="openChecklistSetup('${c.key}')">
-      <div><div class="name">${c.label}</div><div class="sub">${c.desc}</div>${op ? opPillHtml(op) : ""}</div>
+      <div><div class="name">${c.label}</div><div class="sub">${c.desc}</div>${op ? opPillHtml(op) : ""}<div class="chk-abn" data-k="${c.key}" style="margin-top:6px;"></div></div>
       <div>➜</div>
     </div>`;
   }).join("");
@@ -1609,9 +2010,11 @@ async function renderChecklistPicker(){
   app.appendChild(el(`
     ${crumbBar([{label:"🏠 Menu Utama", fn:"renderHome()"}, {label:"Checklist"}])}
     <h2>Pilih Checklist</h2>
+    <div id="abn-picker-note"></div>
     ${legend}
     <div class="chk-list">${items}</div>
   `));
+  loadPickerAbnormal();
 }
 
 /* ======================= SETUP: TANGGAL / SHIFT =======================
@@ -1659,7 +2062,8 @@ async function openChecklistDirect(){
     const [rec] = await Promise.all([
       api("getChecklist", {checklistName: CURRENT.checklistKey, tanggal, shift, autoProvision: true}),
       loadPrevShiftHandover(),
-      loadChecklistDefs()
+      loadChecklistDefs(),
+      loadOpenAbnormal(tanggal, shift)
     ]);
     CURRENT.group = rec.group || null;
     CURRENT.record = rec; // {found, status, dataJson, signatures, group, ...} or {found:false, group}
@@ -1742,6 +2146,7 @@ function renderChecklistForm(){
   const def = CHECKLIST_DATA[CURRENT.checklistKey];
   const rec = CURRENT.record;
   app.innerHTML = "";
+  app.appendChild(el(abnBannerHtml()));
 
   // statusEff: status asli record bila ada, kalau tidak "Draft" - semua
   // pengecekan izin di bawah bersumber dari satu nilai ini.
