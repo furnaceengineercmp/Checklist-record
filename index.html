@@ -257,6 +257,9 @@ body.rel-capturing #rel-export-root{display:block;position:absolute;left:-20000p
 }
 .abn-note{border:1.5px solid var(--bad);border-radius:12px;padding:9px 12px;margin:0 0 12px;font-size:13px;background:linear-gradient(rgba(220,38,38,.1),rgba(220,38,38,.1)),var(--panel);}
 @media print{.abn-wrap{display:none !important;}}
+.rel-lain{margin:2px 0 8px 22px;padding-left:10px;border-left:2px solid var(--border);max-height:260px;overflow:auto;}
+.rel-lain-row{display:flex;gap:10px;justify-content:space-between;font-size:12.5px;padding:3px 0;}
+.rel-lain-row .v{white-space:nowrap;font-weight:700;}
 </style>
 </head>
 <body data-theme="light">
@@ -1128,8 +1131,9 @@ const REL_METRICS = {
   maxHandled: "Terlama sampai ditangani"
 };
 const REL_EXP_N = [10, 20, 30, 50, 100, 200, "all"];
+const relColor = i => i < REL_COLORS.length ? REL_COLORS[i] : "hsl(" + ((i*47)%360) + ",62%,48%)";
 const REL_FONT = "Segoe UI, Roboto, Arial, sans-serif";
-let REL = {data:null, start:"", end:"", hideChk:{}, inclHandled:true, showEquip:false,
+let REL = {lainOpen:false, data:null, start:"", end:"", hideChk:{}, inclHandled:true, showEquip:false,
   level:"kat", equipOff:{kat:{}, pos:{}, item:{}}, equipQ:"", topDonut:10, topPareto:15, durMetric:"avgNormal",
   f:{state:"all", shift:"", chk:"", q:""}, limit:100, view:[], scrollY:0, expN:20, expEq:true, expList:true};
 
@@ -1408,15 +1412,28 @@ function relPareto(items, max, ix){
   <div class="chart-legend" style="margin:6px 0 0;"><span class="chart-leg"><i class="seg" style="background:var(--accent)"></i>Jumlah kejadian (sumbu kiri)</span><span class="chart-leg"><i class="seg" style="background:var(--warn)"></i>Kumulatif % (sumbu kanan, garis putus = 80%)</span></div>`;
 }
 
-function relLegend(slices, onclickFn){
+function relLegend(slices, onclickFn, ix){
   const total = slices.reduce((s,x)=>s+x.value,0) || 1;
-  return slices.map(s=>`
+  return slices.map(s=>{
+    if(s.rest){
+      const open = REL.lainOpen;
+      const rows = open ? `<div class="rel-lain" ${ix?"":'style="max-height:none;"'}>${s.rest.map(r=>`
+        <div class="rel-lain-row"><span>${relEsc(r.label)}</span><span class="v">${r.value} <span style="color:var(--muted);font-weight:400;">(${Math.round(r.value*100/total)}%)</span></span></div>`).join("")}</div>` : "";
+      return `<div class="rel-leg-row" ${ix ? `onclick="relToggleLain()" title="Klik untuk ${open?"menyembunyikan":"melihat"} rinciannya"` : `style="cursor:default;"`}>
+        <i class="rel-sw" style="background:${s.color}"></i>
+        <div><div>${relEsc(s.label)}</div><div class="sub">${relEsc(s.sub)}${ix ? (open ? " · ▾ sembunyikan rincian" : " · ▸ klik untuk melihat rincian") : ""}</div></div>
+        <div class="v">${s.value} <span style="color:var(--muted);font-weight:400;">(${Math.round(s.value*100/total)}%)</span></div>
+      </div>${rows}`;
+    }
+    return `
     <div class="rel-leg-row" ${s.key && onclickFn ? `onclick="${onclickFn}('${relAttr(s.key)}')" title="Klik untuk lihat daftarnya"` : `style="cursor:default;"`}>
       <i class="rel-sw" style="background:${s.color}"></i>
       <div><div>${relEsc(s.label)}</div>${s.sub?`<div class="sub">${relEsc(s.sub)}</div>`:""}</div>
       <div class="v">${s.value} <span style="color:var(--muted);font-weight:400;">(${Math.round(s.value*100/total)}%)</span></div>
-    </div>`).join("");
+    </div>`;
+  }).join("");
 }
+function relToggleLain(){ REL.lainOpen = !REL.lainOpen; relRenderEqCharts(); }
 
 /* ---------- ranking waktu terlama (10 teratas) ---------- */
 function relFmtS(v, run){
@@ -1484,7 +1501,7 @@ function relHtmlChk(ix){
     <div class="rel-note" style="margin:-2px 0 8px;">${REL.inclHandled ? "Menghitung semua kejadian (X maupun O)." : "Hanya kejadian yang pernah berstatus X (abnormal belum tertangani)."}</div>
     <div class="rel-two">
       <div class="chart-wrap">${relDonut(slices, "kejadian")}</div>
-      <div class="chart-wrap">${slices.length ? relLegend(slices, ix ? "relGoChk" : null) : `<div class="msg info">Tidak ada data.</div>`}</div>
+      <div class="chart-wrap">${slices.length ? relLegend(slices, ix ? "relGoChk" : null, ix) : `<div class="msg info">Tidak ada data.</div>`}</div>
     </div>
     <div class="rel-sec-h"><h3>Diagram Pareto per Checklist</h3></div>
     <div class="chart-wrap">${relPareto(slices.map(s=>({label:s.label, value:s.value})), 17, ix)}</div>
@@ -1524,17 +1541,18 @@ function relHtmlEquipCharts(ix){
   const label = o => o.label + " — " + o.title;
   const topN = REL.topDonut;
   const top = eq.slice(0, topN), rest = eq.slice(topN);
-  const slices = top.map((o,i)=>({key:"", label:label(o), value:o.n, color:REL_COLORS[i%REL_COLORS.length],
+  const slices = top.map((o,i)=>({key:"", label:label(o), value:o.n, color:relColor(i),
     sub:`X belum ${o.c.abnormal} · O tertangani ${o.c.tertangani} · V normal ${o.c.normal}`}));
   if(rest.length) slices.push({key:"", label:"Lainnya ("+rest.length+" "+REL_LEVELS[REL.level].label.toLowerCase()+")", value:rest.reduce((s,o)=>s+o.n,0), color:"#94a3b8",
-    sub:"gabungan di luar "+topN+" teratas — naikkan pilihan Top di atas untuk merincinya"});
+    rest: rest.map(o=>({label:label(o), value:o.n})),
+    sub:"gabungan "+rest.length+" "+REL_LEVELS[REL.level].label.toLowerCase()+" lain di luar "+topN+" teratas"});
   const longGroups = relEqGroups(relList().filter(relEquipAllowed), REL.level)
     .map(o=>({label:o.label, sub:o.title, list:o.list}));
   return `
     <div class="rel-sec-h"><h3>${relEsc(REL_LEVELS[REL.level].label)} dengan Abnormal Terbanyak</h3></div>
     <div class="rel-two">
       <div class="chart-wrap">${relDonut(slices, "kejadian")}</div>
-      <div class="chart-wrap">${slices.length ? relLegend(slices, null) : `<div class="msg info">Pilih minimal satu equipment.</div>`}</div>
+      <div class="chart-wrap">${slices.length ? relLegend(slices, null, ix) : `<div class="msg info">Pilih minimal satu equipment.</div>`}</div>
     </div>
     <div class="rel-sec-h"><h3>Diagram Pareto per ${relEsc(REL_LEVELS[REL.level].label)}</h3></div>
     <div class="chart-wrap">${relPareto(eq.map(o=>({label:label(o), value:o.n})), REL.topPareto, ix)}</div>
@@ -1585,7 +1603,7 @@ function relRenderEquip(){
     <div class="chart-wrap">
       <div style="display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
         <span style="font-size:12.5px;color:var(--muted);">Tingkat detail:</span>${lv}
-        <span style="font-size:12.5px;color:var(--muted);margin-left:6px;">Top donat</span>${topSel("topDonut",[5,8,10,12,15])}
+        <span style="font-size:12.5px;color:var(--muted);margin-left:6px;">Top donat</span>${topSel("topDonut",[5,8,10,12,15,20,999])}
         <span style="font-size:12.5px;color:var(--muted);">Top pareto</span>${topSel("topPareto",[10,15,20,30,50,999])}
       </div>
       <div class="rel-note" style="margin:0 0 8px;"><b>${relEsc(REL_LEVELS[REL.level].label)}</b> = ${relEsc(REL_LEVELS[REL.level].hint)}. Hanya yang pernah abnormal / tertangani pada periode ini yang muncul.</div>
@@ -1855,6 +1873,20 @@ function abnDur(n){
   n = Number(n) || 0;
   return n <= 0 ? "shift yang sama" : n + " shift (≈ " + String(Math.round(n/3*10)/10).replace(".",",") + " hari)";
 }
+// Banner di halaman pilih tanggal/shift: keadaan checklist ini menurut laporan TERAKHIR.
+// Setelah "Buka Checklist" diklik, banner di form menyesuaikan tanggal/shift yang dipilih.
+async function loadSetupBanner(key){
+  const slot = document.getElementById("abn-slot");
+  if(!slot) return;
+  slot.innerHTML = `<div class="abn-banner abn-info" style="cursor:default;margin:0 0 12px;"><span class="spinner"></span>&nbsp; Memuat info laporan shift terakhir...</div>`;
+  let r = null;
+  try{ r = await api("getOpenAbnormal", {checklistName: key}); }catch(e){ r = null; }
+  const s2 = document.getElementById("abn-slot");
+  if(!s2 || CURRENT.checklistKey !== key || !document.getElementById("su-tanggal")) return;
+  const html = r ? abnBannerHtml(r, true) : "";
+  if(html) s2.insertAdjacentHTML("beforebegin", html);
+  s2.remove();
+}
 async function loadOpenAbnormal(tanggal, shift){
   CURRENT.openAbn = null;
   try{
@@ -1864,8 +1896,8 @@ async function loadOpenAbnormal(tanggal, shift){
 function abnWhen(x){
   return "Shift " + dashEsc(x.shift) + " (" + dashEsc((x.jam||"").replace("-","–")) + "), " + dashEsc(abnTgl(x.tanggal)) + (x.group ? ", Group " + dashEsc(x.group) : "");
 }
-function abnBannerHtml(){
-  const r = CURRENT.openAbn;
+// latest = true: tampilan di halaman pilih tanggal/shift (laporan TERAKHIR checklist ini).
+function abnBannerHtml(r, latest){
   const info = r && r.checklists && r.checklists[CURRENT.checklistKey];
   if(!info) return "";
   const items = info.items || [];
@@ -1874,23 +1906,25 @@ function abnBannerHtml(){
   if(!items.length){
     if(last){
       cls = "ok";
-      content = `<span class="abn-seg">✅ Shift sebelumnya dilaporkan NORMAL — tidak ada abnormal yang tersisa. Laporan terakhir: ${abnWhen(last)}.</span>`;
-      detail = `<div class="abn-item">Tidak ada item berstatus X (abnormal) maupun O (menunggu normal) pada catatan ${r.lookbackDays} hari sebelum shift ini.</div>`;
+      content = latest
+        ? `<span class="abn-seg">✅ Laporan shift terakhir dilaporkan NORMAL — tidak ada abnormal yang tersisa. Laporan terakhir: ${abnWhen(last)}.</span>`
+        : `<span class="abn-seg">✅ Shift sebelumnya dilaporkan NORMAL — tidak ada abnormal yang tersisa. Laporan terakhir: ${abnWhen(last)}.</span>`;
+      detail = `<div class="abn-item">Tidak ada item berstatus X (abnormal) maupun O (menunggu normal) pada catatan ${r.lookbackDays} hari ${latest ? "terakhir" : "sebelum shift ini"}.</div>`;
     }else{
       cls = "info";
-      content = `<span class="abn-seg">ℹ️ Belum ada laporan sebelumnya untuk checklist ini dalam ${r.lookbackDays} hari terakhir.</span>`;
+      content = `<span class="abn-seg">ℹ️ Belum ada laporan ${latest ? "" : "sebelumnya "}untuk checklist ini dalam ${r.lookbackDays} hari terakhir.</span>`;
     }
   }else{
     const nX = items.filter(i=>i.state==="abnormal").length, nO = items.length - nX;
     cls = nX ? "X" : "O";
-    const lead = `<span class="abn-lead">⚠️ PERHATIAN: ${nX ? nX + " abnormal belum tertangani" : ""}${nX && nO ? " & " : ""}${nO ? nO + " tertangani, menunggu kembali normal" : ""} dari shift sebelumnya</span>`;
+    const lead = `<span class="abn-lead">⚠️ PERHATIAN: ${nX ? nX + " abnormal belum tertangani" : ""}${nX && nO ? " & " : ""}${nO ? nO + " tertangani, menunggu kembali normal" : ""} ${latest ? "dari laporan shift terakhir" : "dari shift sebelumnya"}</span>`;
     const seg = items.map(it=>`<span class="abn-seg"><b class="${it.state==="abnormal"?"x":"o"}">${it.state==="abnormal" ? "🔴 ABNORMAL BELUM TERTANGANI" : "🟠 TERTANGANI, MENUNGGU NORMAL"}</b> ${dashEsc(it.equip)} — dilaporkan ${abnWhen(it)} · sudah ${dashEsc(abnDur(it.ageShifts))}${it.note ? " · Catatan: " + dashEsc(it.note) : ""}</span>`).join("");
     content = lead + seg;
     detail = items.map(it=>`<div class="abn-item">
         <b style="color:var(--${it.state==="abnormal"?"bad":"warn"});">${it.state==="abnormal" ? "🔴 Abnormal belum tertangani (X)" : "🟠 Tertangani, menunggu kembali normal (O)"}</b><br>
         ${dashEsc(it.equip)}
         <div class="sub">Dilaporkan ${abnWhen(it)} · sudah ${dashEsc(abnDur(it.ageShifts))}${it.note ? "<br>Catatan: " + dashEsc(it.note) : ""}</div></div>`).join("")
-      + `<div class="sub" style="margin-top:6px;">Berdasarkan catatan ${r.lookbackDays} hari sebelum shift yang sedang dibuka.${last ? " Laporan terakhir sebelum shift ini: " + abnWhen(last) + "." : ""}</div>`;
+      + `<div class="sub" style="margin-top:6px;">${latest ? "Berdasarkan catatan terbaru (" + r.lookbackDays + " hari terakhir)." : "Berdasarkan catatan " + r.lookbackDays + " hari sebelum shift yang sedang dibuka."}${last ? (latest ? " Laporan terakhir: " : " Laporan terakhir sebelum shift ini: ") + abnWhen(last) + "." : ""}</div>`;
   }
   const plainLen = content.replace(/<[^>]+>/g, "").length;
   const dur = Math.min(260, Math.max(18, Math.round(plainLen * 0.14)));
@@ -2032,6 +2066,7 @@ async function openChecklistSetup(key){
   app.innerHTML = "";
   const def = CHECKLIST_DATA[key];
   app.appendChild(el(`
+    <div id="abn-slot"></div>
     ${crumbBar([{label:"🏠 Menu Utama", fn:"renderHome()"}, {label:"Checklist", fn:"renderChecklistPicker()"}, {label:def.title}])}
     <h2>${def.title}</h2>
     <div class="formbar">
@@ -2046,6 +2081,7 @@ async function openChecklistSetup(key){
     <div style="font-size:11.5px;color:var(--muted);margin:-4px 0 10px;">Tanggal otomatis mengikuti tanggal kerja: sebelum jam 07:00 masih tanggal kemarin (shift Malam). Tetap bisa diubah manual.</div>
     <div id="su-status"></div>
   `));
+  loadSetupBanner(key);
 }
 
 /* Membuka form checklist untuk Tanggal/Shift terpilih. Group di-resolve
@@ -2146,7 +2182,7 @@ function renderChecklistForm(){
   const def = CHECKLIST_DATA[CURRENT.checklistKey];
   const rec = CURRENT.record;
   app.innerHTML = "";
-  app.appendChild(el(abnBannerHtml()));
+  app.appendChild(el(abnBannerHtml(CURRENT.openAbn, false)));
 
   // statusEff: status asli record bila ada, kalau tidak "Draft" - semua
   // pengecekan izin di bawah bersumber dari satu nilai ini.
