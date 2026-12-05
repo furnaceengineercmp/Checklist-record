@@ -260,6 +260,8 @@ body.rel-capturing #rel-export-root{display:block;position:absolute;left:-20000p
 .rel-lain{margin:2px 0 8px 22px;padding-left:10px;border-left:2px solid var(--border);max-height:260px;overflow:auto;}
 .rel-lain-row{display:flex;gap:10px;justify-content:space-between;font-size:12.5px;padding:3px 0;}
 .rel-lain-row .v{white-space:nowrap;font-weight:700;}
+.rel-top-sel{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted);}
+.rel-top-sel select{width:auto;padding:4px 8px;}
 </style>
 </head>
 <body data-theme="light">
@@ -1433,6 +1435,9 @@ function relLegend(slices, onclickFn, ix){
     </div>`;
   }).join("");
 }
+function relTopSel(which, opts){
+  return `<label class="rel-top-sel">Tampilkan <select onchange="relSetTop('${which}',this.value)">${opts.map(n=>`<option value="${n}" ${REL[which]===n?"selected":""}>${n>=999 ? "Semua" : "Top " + n}</option>`).join("")}</select></label>`;
+}
 function relToggleLain(){ REL.lainOpen = !REL.lainOpen; relRenderEqCharts(); }
 
 /* ---------- ranking waktu terlama (10 teratas) ---------- */
@@ -1549,12 +1554,12 @@ function relHtmlEquipCharts(ix){
   const longGroups = relEqGroups(relList().filter(relEquipAllowed), REL.level)
     .map(o=>({label:o.label, sub:o.title, list:o.list}));
   return `
-    <div class="rel-sec-h"><h3>${relEsc(REL_LEVELS[REL.level].label)} dengan Abnormal Terbanyak</h3></div>
+    <div class="rel-sec-h"><h3>${relEsc(REL_LEVELS[REL.level].label)} dengan Abnormal Terbanyak</h3>${ix ? relTopSel("topDonut",[5,8,10,12,15,20,999]) : ""}</div>
     <div class="rel-two">
       <div class="chart-wrap">${relDonut(slices, "kejadian")}</div>
       <div class="chart-wrap">${slices.length ? relLegend(slices, null, ix) : `<div class="msg info">Pilih minimal satu equipment.</div>`}</div>
     </div>
-    <div class="rel-sec-h"><h3>Diagram Pareto per ${relEsc(REL_LEVELS[REL.level].label)}</h3></div>
+    <div class="rel-sec-h"><h3>Diagram Pareto per ${relEsc(REL_LEVELS[REL.level].label)}</h3>${ix ? relTopSel("topPareto",[10,15,20,30,50,999]) : ""}</div>
     <div class="chart-wrap">${relPareto(eq.map(o=>({label:label(o), value:o.n})), REL.topPareto, ix)}</div>
     ${relHtmlLongest("10 "+relEsc(REL_LEVELS[REL.level].label)+" dengan Waktu Terlama (abnormal → tertangani / kembali normal)", longGroups, ix, REL_LEVELS[REL.level].label)}`;
 }
@@ -1598,13 +1603,10 @@ function relRenderEquip(){
     box.innerHTML = html; return;
   }
   const lv = Object.keys(REL_LEVELS).map(k=>`<button class="btn ${k===REL.level?"":"secondary"}" style="padding:4px 12px;font-size:12.5px;" onclick="relSetLevel('${k}')">${relEsc(REL_LEVELS[k].label)}</button>`).join(" ");
-  const topSel = (which, opts)=>`<select onchange="relSetTop('${which}',this.value)" style="width:auto;">${opts.map(n=>`<option value="${n}" ${REL[which]===n?"selected":""}>${n>=999?"Semua":n}</option>`).join("")}</select>`;
   html += `
     <div class="chart-wrap">
       <div style="display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
         <span style="font-size:12.5px;color:var(--muted);">Tingkat detail:</span>${lv}
-        <span style="font-size:12.5px;color:var(--muted);margin-left:6px;">Top donat</span>${topSel("topDonut",[5,8,10,12,15,20,999])}
-        <span style="font-size:12.5px;color:var(--muted);">Top pareto</span>${topSel("topPareto",[10,15,20,30,50,999])}
       </div>
       <div class="rel-note" style="margin:0 0 8px;"><b>${relEsc(REL_LEVELS[REL.level].label)}</b> = ${relEsc(REL_LEVELS[REL.level].hint)}. Hanya yang pernah abnormal / tertangani pada periode ini yang muncul.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
