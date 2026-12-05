@@ -178,6 +178,35 @@ tr.dash-row.progress td:first-child{box-shadow:inset 3px 0 0 var(--accent);} tr.
 .hidden{display:none !important;}
 .spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--muted);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;}
 @keyframes spin{to{transform:rotate(360deg);}}
+/* ===== Dashboard Equipment Reliability ===== */
+.rel-two{display:grid;grid-template-columns:minmax(230px,300px) 1fr;gap:14px;align-items:start;}
+@media(max-width:720px){.rel-two{grid-template-columns:1fr;}}
+.rel-leg-row{display:flex;gap:8px;align-items:center;padding:5px 6px;border-radius:8px;cursor:pointer;font-size:13px;}
+.rel-leg-row:hover{background:var(--head);}
+.rel-leg-row .sub{font-size:11px;color:var(--muted);}
+.rel-leg-row .v{margin-left:auto;font-weight:700;white-space:nowrap;}
+.rel-sw{width:12px;height:12px;border-radius:3px;flex:none;}
+.rel-badge{display:inline-block;padding:2px 8px;border-radius:12px;font-size:11.5px;font-weight:700;white-space:nowrap;}
+.rel-badge.bad{background:rgba(220,38,38,.14);color:var(--bad);}
+.rel-badge.warn{background:rgba(217,119,6,.16);color:var(--warn);}
+.rel-badge.ok{background:rgba(22,163,74,.15);color:var(--ok);}
+.rel-bar-row{display:flex;align-items:center;gap:10px;margin:7px 0;}
+.rel-bar-lbl{width:110px;font-size:13px;font-weight:600;flex:none;}
+.rel-bar{flex:1;height:26px;border-radius:7px;overflow:hidden;background:var(--input-bg);border:1px solid var(--border);}
+.rel-bar-in{display:flex;height:100%;}
+.rel-seg{display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;min-width:0;}
+.rel-seg.bad{background:var(--bad);} .rel-seg.warn{background:var(--warn);} .rel-seg.ok{background:var(--ok);}
+.rel-bar-tot{width:46px;text-align:right;font-weight:700;font-size:13px;flex:none;}
+.rel-eq-list{max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:6px;background:var(--panel);}
+.rel-eq{display:flex;gap:8px;align-items:center;padding:4px 6px;font-size:13px;cursor:pointer;border-radius:6px;}
+.rel-eq:hover{background:var(--head);}
+.rel-eq input{width:auto;margin:0;}
+.rel-eq .n{margin-left:auto;font-weight:700;color:var(--muted);}
+.rel-eq .t{color:var(--muted);font-size:11.5px;}
+.rel-sec-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:24px 0 8px;}
+.rel-sec-h h3{margin:0;font-size:16px;}
+.rel-note{font-size:11.5px;color:var(--muted);margin-top:6px;}
+.rel-svg{width:100%;height:auto;display:block;}
 </style>
 </head>
 <body data-theme="light">
@@ -662,6 +691,11 @@ function renderHome(){
         <div class="emoji">📊</div><h3>Dashboard</h3>
         <p>Rangkuman & rapor shift: belum isi, progress, perlu dicek</p>
       </div>` : ""}
+      ${SESSION.role === "engineer" ? `
+      <div class="menu-tile" onclick="renderReliability()">
+        <div class="emoji">🛠️</div><h3>Equipment Reliability</h3>
+        <p>Abnormal & penanganan per checklist/equipment: donat, pareto, shift, lama kembali normal</p>
+      </div>` : ""}
     </div>
   `));
 }
@@ -734,8 +768,9 @@ async function backToDashboard(){
     if(dirty && !confirm("Perubahan terakhir belum berhasil tersimpan. Tetap kembali ke dashboard?")) return;
     dirty = false;
   }
-  renderDashboard(true);
+  if(CURRENT.backKind === "reliab") renderReliability(true); else renderDashboard(true);
 }
+function dashBackLabel(){ return CURRENT.backKind === "reliab" ? "🛠️ Equipment Reliability" : "📊 Dashboard"; }
 
 async function loadDashboard(){
   const start = document.getElementById("dash-start").value;
@@ -1004,6 +1039,7 @@ async function openDashboardRow(i){
   try{
     await openChecklistSetup(r.key);
     CURRENT.fromDashboard = true;
+    CURRENT.backKind = "dash";
     const dateEl = document.getElementById("su-tanggal");
     const shiftEl = document.getElementById("su-shift");
     if(dateEl) dateEl.value = r.tanggal;
@@ -1011,6 +1047,484 @@ async function openDashboardRow(i){
     await openChecklistDirect();
   }catch(e){
     alert("Gagal membuka checklist: " + e.message);
+  }
+}
+
+/* ======================================================================
+ * ================= DASHBOARD EQUIPMENT RELIABILITY (Engineer) =========
+ * ====================================================================== *
+ * Data dari action "getReliability". Satu "kejadian" = satu equipment /
+ * material yang berstatus X atau O sampai kembali V. Semua filter, donat,
+ * pareto, dan daftar dihitung di sini dari daftar kejadian itu, sehingga
+ * mengubah centang tidak perlu memanggil server lagi. */
+const REL_COLORS = ["#2563eb","#dc2626","#16a34a","#d97706","#7c3aed","#0891b2","#db2777","#65a30d","#ea580c","#4f46e5","#0d9488","#a16207","#be123c","#475569","#9333ea","#0369a1","#15803d"];
+const REL_STATE = {
+  abnormal:   {label:"Belum tertangani (X)", short:"Belum tertangani", cls:"bad"},
+  tertangani: {label:"Tertangani (O)",       short:"Tertangani",       cls:"warn"},
+  normal:     {label:"Kembali normal (V)",   short:"Kembali normal",   cls:"ok"}
+};
+let REL = {data:null, start:"", end:"", hideChk:{}, inclHandled:true, showEquip:false, equipOff:{}, equipQ:"",
+  f:{state:"all", shift:"", chk:"", q:""}, limit:100, view:[], scrollY:0};
+
+const relEsc = dashEsc;
+const relAttr = s => dashEsc(s).replace(/"/g,"&quot;");
+const relById = id => document.getElementById(id);
+
+function renderReliability(fromCache){
+  if(!SESSION || SESSION.role !== "engineer"){ renderHome(); return; }
+  const app = relById("app");
+  app.innerHTML = "";
+  if(fromCache !== true) CURRENT.fromDashboard = false;
+  const endD = new Date(Date.now() - 7*3600*1000); // tanggal operasional
+  const startD = new Date(endD); startD.setDate(startD.getDate() - 29);
+  const startVal = REL.start || localDateStr(startD);
+  const endVal = REL.end || localDateStr(endD);
+  app.appendChild(el(`
+    ${crumbBar([{label:"🏠 Menu Utama", fn:"renderHome()"}, {label:"Equipment Reliability"}])}
+    <h2>🛠️ Equipment Reliability</h2>
+    <div class="card" style="padding:16px;">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+        <div style="flex:1;min-width:140px;"><label style="font-size:12px;color:var(--muted);">Tanggal Mulai</label><input type="date" id="rel-start" value="${startVal}"></div>
+        <div style="flex:1;min-width:140px;"><label style="font-size:12px;color:var(--muted);">Tanggal Selesai</label><input type="date" id="rel-end" value="${endVal}"></div>
+        <div><button class="btn" onclick="loadReliability()">Tampilkan</button></div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;">
+        <span style="font-size:12px;color:var(--muted);">Rentang cepat:</span>
+        ${[7,14,30,60,90,180,365].map(n=>`<button class="btn secondary" style="padding:3px 10px;font-size:12px;" onclick="relQuick(${n})">${n} hari</button>`).join("")}
+      </div>
+      <div class="rel-note">Maksimal 366 hari per tampilan. Kejadian dihitung dari abnormal yang MULAI dilaporkan dalam rentang ini; kapan kembali normalnya tetap dibaca sampai 60 hari setelah rentang.</div>
+    </div>
+    <div id="rel-body"></div>
+  `));
+  if(fromCache === true && REL.data){
+    renderRelBody();
+    window.scrollTo(0, REL.scrollY || 0);
+    return;
+  }
+  loadReliability();
+}
+
+function relQuick(n){
+  const endD = new Date(Date.now() - 7*3600*1000);
+  const startD = new Date(endD); startD.setDate(startD.getDate() - (n-1));
+  relById("rel-start").value = localDateStr(startD);
+  relById("rel-end").value = localDateStr(endD);
+  loadReliability();
+}
+
+async function loadReliability(){
+  const start = relById("rel-start").value, end = relById("rel-end").value;
+  const body = relById("rel-body");
+  if(!start || !end){ body.innerHTML = `<div class="msg info">Isi tanggal mulai dan selesai.</div>`; return; }
+  const days = Math.round((new Date(end+"T00:00:00Z") - new Date(start+"T00:00:00Z")) / 86400000) + 1;
+  if(days < 1){ body.innerHTML = `<div class="msg err">Tanggal selesai harus sama atau setelah tanggal mulai.</div>`; return; }
+  if(days > 366){ body.innerHTML = `<div class="msg err">Rentang terlalu panjang (${days} hari, maksimal 366).</div>`; return; }
+  REL.start = start; REL.end = end;
+  body.innerHTML = `<div class="msg info"><span class="spinner"></span> Memuat data abnormal...</div>`;
+  try{
+    REL.data = await api("getReliability", {startDate:start, endDate:end});
+    REL.limit = 100;
+    renderRelBody();
+  }catch(e){
+    body.innerHTML = `<div class="msg err">${relEsc(e.message)}</div>`;
+  }
+}
+
+function renderRelBody(){
+  const d = REL.data, body = relById("rel-body");
+  if(!d || !body) return;
+  const chips = d.checklists.map(c=>`
+    <label class="type-chk"><input type="checkbox" data-k="${relAttr(c.key)}" ${REL.hideChk[c.key]?"":"checked"} onchange="relSetChk(this.dataset.k,this.checked)"> ${relEsc(c.title)}</label>`).join("");
+  body.innerHTML = `
+    <div class="msg info" style="margin-top:12px;">
+      Periode <b>${relEsc(d.startDate)}</b> s/d <b>${relEsc(d.endDate)}</b> (${d.days} hari).
+      Satu <b>kejadian</b> = satu equipment/material yang berstatus <b>X</b> (abnormal belum tertangani) atau <b>O</b> (abnormal tertangani) sampai tercatat <b>V</b> (normal) lagi.
+      Lama ditangani / kembali normal dihitung dalam jumlah pergantian shift (1 hari = 3 shift).
+    </div>
+    <h3 style="margin:18px 0 8px;font-size:15px;">Filter Checklist</h3>
+    <div class="type-chk-bar">
+      <span style="font-size:12px;color:var(--muted);">Tampilkan:</span>${chips}
+      <button class="btn secondary" style="padding:3px 10px;font-size:12px;" onclick="relChkAll(true)">Semua</button>
+      <button class="btn secondary" style="padding:3px 10px;font-size:12px;" onclick="relChkAll(false)">Kosongkan</button>
+    </div>
+    <div id="rel-cards"></div>
+    <div id="rel-chk"></div>
+    <div id="rel-shift"></div>
+    <div id="rel-equip"></div>
+    <div id="rel-list"></div>`;
+  relRenderAll();
+}
+
+function relRenderAll(){
+  relRenderCards(); relRenderChk(); relRenderShift(); relRenderEquip(); relRenderList();
+}
+
+/* ---------- data helpers ---------- */
+function relList(){ return REL.data.episodes.filter(e=>!REL.hideChk[e.key]); }
+// Dasar untuk donat/pareto: bila "sertakan tertangani" mati, hanya kejadian
+// yang pernah berstatus X.
+function relBase(){ return relList().filter(e=>REL.inclHandled || e.hadX); }
+function relCounts(list){
+  const c = {total:list.length, abnormal:0, tertangani:0, normal:0, recs:{}, hSum:0, hN:0, nSum:0, nN:0};
+  list.forEach(e=>{
+    c[e.state]++;
+    c.recs[e.key+"|"+e.tanggal+"|"+e.shift] = 1;
+    if(e.handled){ c.hSum += e.handled.shifts; c.hN++; }
+    if(e.normal){ c.nSum += e.normal.shifts; c.nN++; }
+  });
+  c.recCount = Object.keys(c.recs).length;
+  return c;
+}
+function relDur(shifts){
+  if(shifts == null) return "-";
+  if(shifts <= 0) return "shift yang sama";
+  const d = Math.round(shifts/3*10)/10;
+  return shifts + " shift (≈ " + String(d).replace(".",",") + " hari)";
+}
+function relAvg(sum, n){
+  if(!n) return "-";
+  const s = sum/n, d = s/3;
+  return (Math.round(s*10)/10).toString().replace(".",",") + " shift (≈ " + (Math.round(d*10)/10).toString().replace(".",",") + " hari)";
+}
+function relColorOfChk(key){
+  const i = REL.data.checklists.findIndex(c=>c.key===key);
+  return REL_COLORS[(i<0?0:i) % REL_COLORS.length];
+}
+function relShort(s, n){ s = String(s||""); return s.length > n ? s.slice(0,n-1)+"…" : s; }
+
+/* ---------- aksi filter ---------- */
+function relSetChk(k, checked){ REL.hideChk[k] = !checked; REL.limit = 100; relRenderAll(); }
+function relChkAll(show){
+  REL.data.checklists.forEach(c=>{ REL.hideChk[c.key] = !show; });
+  document.querySelectorAll("#rel-body .type-chk input").forEach(i=>{ i.checked = show; });
+  REL.limit = 100; relRenderAll();
+}
+function relSetIncl(v){ REL.inclHandled = !!v; relRenderChk(); relRenderShift(); relRenderEquip(); }
+function relGoState(s){
+  REL.f.state = s; REL.limit = 100; relRenderList();
+  const b = relById("rel-list"); if(b) b.scrollIntoView({behavior:"smooth", block:"start"});
+}
+function relGoChk(key){
+  REL.f.chk = key; REL.limit = 100; relRenderList();
+  const b = relById("rel-list"); if(b) b.scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+/* ---------- kartu ringkasan ---------- */
+function relRenderCards(){
+  const box = relById("rel-cards"); if(!box) return;
+  const list = relList(), c = relCounts(list);
+  let recTotal = 0;
+  REL.data.checklists.forEach(ch=>{ if(!REL.hideChk[ch.key]) recTotal += (REL.data.recordCount[ch.key]||0); });
+  const card = (num, lbl, cls, st)=>`<div class="dash-card ${cls}" ${st?`onclick="relGoState('${st}')"`:`style="cursor:default;"`}><div class="num" style="${num.length>9?'font-size:15px;line-height:1.5;':''}">${num}</div><div class="lbl">${lbl}</div></div>`;
+  box.innerHTML = `
+    <div class="dash-cards">
+      ${card(c.total, "Total kejadian abnormal", "", "all")}
+      ${card(c.recCount, "Checklist (tanggal×shift) yang ada abnormal, dari "+recTotal+" yang terisi", "", "")}
+      ${card(c.abnormal, "Belum tertangani (X)", "c-belum", "abnormal")}
+      ${card(c.tertangani, "Tertangani, belum normal (O)", "c-salah", "tertangani")}
+      ${card(c.normal, "Sudah kembali normal (V)", "c-selesai", "normal")}
+      ${card(relAvg(c.hSum, c.hN), "Rata-rata sampai ditangani ("+c.hN+" kejadian)", "", "")}
+      ${card(relAvg(c.nSum, c.nN), "Rata-rata sampai kembali normal ("+c.nN+" kejadian)", "", "")}
+    </div>`;
+}
+
+/* ---------- SVG: donat & pareto ---------- */
+function relDonut(slices, centerNote){
+  const total = slices.reduce((s,x)=>s+x.value, 0);
+  if(!total) return `<div class="msg info">Tidak ada data abnormal pada filter ini.</div>`;
+  const R = 70, C = 2*Math.PI*R;
+  let off = 0;
+  const arcs = slices.map(s=>{
+    const len = s.value/total*C;
+    const out = `<circle cx="100" cy="100" r="${R}" fill="none" stroke="${s.color}" stroke-width="34" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 100 100)"><title>${relAttr(s.label)}: ${s.value} (${Math.round(s.value*100/total)}%)</title></circle>`;
+    off += len;
+    return out;
+  }).join("");
+  return `<svg class="rel-svg" viewBox="0 0 200 200" style="max-width:260px;margin:0 auto;" role="img" aria-label="Grafik donat">
+    ${arcs}
+    <text x="100" y="98" text-anchor="middle" font-size="28" font-weight="700" style="fill:var(--text)">${total}</text>
+    <text x="100" y="117" text-anchor="middle" font-size="11" style="fill:var(--muted)">${relEsc(centerNote||"kejadian")}</text>
+  </svg>`;
+}
+
+function relNiceStep(v){
+  const raw = v/4, mag = Math.pow(10, Math.floor(Math.log10(Math.max(raw,1))));
+  const f = raw/mag;
+  const nf = f<=1 ? 1 : f<=2 ? 2 : f<=5 ? 5 : 10;
+  return Math.max(1, nf*mag);
+}
+// items: [{label,value}] - diurutkan menurun, dipotong max batang (sisanya "Lainnya").
+function relPareto(items, max){
+  max = max || 15;
+  let arr = items.filter(x=>x.value>0).sort((a,b)=>b.value-a.value);
+  if(!arr.length) return `<div class="msg info">Tidak ada data abnormal pada filter ini.</div>`;
+  if(arr.length > max){
+    const rest = arr.slice(max-1).reduce((s,x)=>s+x.value,0);
+    arr = arr.slice(0,max-1).concat([{label:"Lainnya ("+(items.filter(x=>x.value>0).length-(max-1))+")", value:rest}]);
+  }
+  const total = arr.reduce((s,x)=>s+x.value,0);
+  const W = 760, H = 340, L = 46, R = 46, T = 16, B = 118;
+  const pw = W-L-R, ph = H-T-B, n = arr.length, bw = pw/n;
+  const step = relNiceStep(arr[0].value > 1 ? Math.max(...arr.map(x=>x.value)) : 4);
+  const nm = Math.max(step, step*Math.ceil(Math.max(...arr.map(x=>x.value))/step));
+  let g = "";
+  for(let v=0; v<=nm+0.001; v+=step){
+    const y = T + ph*(1 - v/nm);
+    g += `<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" style="stroke:var(--border)"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="10" style="fill:var(--muted)">${v}</text>`;
+  }
+  for(let p=0; p<=100; p+=20){
+    const y = T + ph*(1 - p/100);
+    g += `<text x="${W-R+6}" y="${y+4}" font-size="10" style="fill:var(--muted)">${p}%</text>`;
+  }
+  const y80 = T + ph*0.2;
+  g += `<line x1="${L}" y1="${y80}" x2="${W-R}" y2="${y80}" stroke-dasharray="4 4" style="stroke:var(--warn)" opacity=".6"/>`;
+  let cum = 0, pts = [], bars = "", dots = "", labels = "";
+  arr.forEach((x,i)=>{
+    cum += x.value;
+    const cx = L + bw*i + bw/2;
+    const h = x.value/nm*ph, y = T+ph-h;
+    const pct = Math.round(x.value*100/total), cp = Math.round(cum*100/total);
+    bars += `<rect x="${cx-bw*0.35}" y="${y}" width="${bw*0.7}" height="${Math.max(h,1)}" rx="3" style="fill:var(--accent)"><title>${relAttr(x.label)}: ${x.value} (${pct}%) · kumulatif ${cp}%</title></rect>`;
+    bars += `<text x="${cx}" y="${y-4}" text-anchor="middle" font-size="11" font-weight="700" style="fill:var(--text)">${x.value}</text>`;
+    const cy = T + ph*(1 - cum/total);
+    pts.push(cx+","+cy);
+    dots += `<circle cx="${cx}" cy="${cy}" r="3.5" style="fill:var(--warn)"><title>Kumulatif ${cp}%</title></circle>`;
+    labels += `<text transform="translate(${cx},${T+ph+12}) rotate(-40)" text-anchor="end" font-size="10.5" style="fill:var(--text)"><title>${relAttr(x.label)}</title>${relEsc(relShort(x.label, 26))}</text>`;
+  });
+  return `<div style="overflow-x:auto;"><svg class="rel-svg" viewBox="0 0 ${W} ${H}" style="min-width:560px;" role="img" aria-label="Diagram pareto">
+    ${g}${bars}<polyline points="${pts.join(" ")}" fill="none" stroke-width="2" style="stroke:var(--warn)"/>${dots}${labels}
+  </svg></div>
+  <div class="chart-legend" style="margin:6px 0 0;"><span class="chart-leg"><i class="seg" style="background:var(--accent)"></i>Jumlah kejadian (sumbu kiri)</span><span class="chart-leg"><i class="seg" style="background:var(--warn)"></i>Kumulatif % (sumbu kanan, garis putus = 80%)</span></div>`;
+}
+
+function relLegend(slices, onclickFn){
+  const total = slices.reduce((s,x)=>s+x.value,0) || 1;
+  return slices.map(s=>`
+    <div class="rel-leg-row" ${s.key && onclickFn ? `onclick="${onclickFn}('${relAttr(s.key)}')" title="Klik untuk lihat daftarnya"` : ""}>
+      <i class="rel-sw" style="background:${s.color}"></i>
+      <div><div>${relEsc(s.label)}</div>${s.sub?`<div class="sub">${relEsc(s.sub)}</div>`:""}</div>
+      <div class="v">${s.value} <span style="color:var(--muted);font-weight:400;">(${Math.round(s.value*100/total)}%)</span></div>
+    </div>`).join("");
+}
+
+/* ---------- per checklist: donat + pareto ---------- */
+function relRenderChk(){
+  const box = relById("rel-chk"); if(!box) return;
+  const base = relBase();
+  const by = {};
+  base.forEach(e=>{ (by[e.key] = by[e.key] || {key:e.key, title:e.title, list:[]}).list.push(e); });
+  const slices = Object.keys(by).map(k=>{
+    const c = relCounts(by[k].list);
+    return {key:k, label:by[k].title, value:c.total, color:relColorOfChk(k),
+      sub:`X belum ${c.abnormal} · O tertangani ${c.tertangani} · V normal ${c.normal}`};
+  }).sort((a,b)=>b.value-a.value);
+  box.innerHTML = `
+    <div class="rel-sec-h">
+      <h3>Checklist dengan Abnormal Terbanyak</h3>
+      <label class="type-chk"><input type="checkbox" ${REL.inclHandled?"checked":""} onchange="relSetIncl(this.checked)"> Sertakan yang sudah tertangani (O)</label>
+    </div>
+    <div class="rel-note" style="margin:-2px 0 8px;">${REL.inclHandled ? "Menghitung semua kejadian (X maupun O)." : "Hanya kejadian yang pernah berstatus X (abnormal belum tertangani)."}</div>
+    <div class="rel-two">
+      <div class="chart-wrap">${relDonut(slices, "kejadian")}</div>
+      <div class="chart-wrap">${slices.length ? relLegend(slices, "relGoChk") : `<div class="msg info">Tidak ada data.</div>`}</div>
+    </div>
+    <div class="rel-sec-h"><h3>Diagram Pareto per Checklist</h3></div>
+    <div class="chart-wrap">${relPareto(slices.map(s=>({label:s.label, value:s.value})), 17)}</div>`;
+}
+
+/* ---------- per shift & per group ---------- */
+function relBarRows(rows){
+  const max = Math.max(1, ...rows.map(r=>r.c.total));
+  const top = Math.max(...rows.map(r=>r.c.total));
+  return rows.map(r=>{
+    const c = r.c, w = c.total*100/max;
+    const seg = (n,cls,t)=> n ? `<div class="rel-seg ${cls}" style="flex:${n};" title="${t}: ${n}">${n}</div>` : "";
+    return `<div class="rel-bar-row"><div class="rel-bar-lbl">${relEsc(r.label)}${c.total && c.total===top ? " 🔺":""}</div>
+      <div class="rel-bar"><div class="rel-bar-in" style="width:${w}%;">${seg(c.abnormal,"bad","Belum tertangani")}${seg(c.tertangani,"warn","Tertangani")}${seg(c.normal,"ok","Kembali normal")}</div></div>
+      <div class="rel-bar-tot">${c.total}</div></div>`;
+  }).join("");
+}
+function relRenderShift(){
+  const box = relById("rel-shift"); if(!box) return;
+  const base = relBase();
+  const shiftRows = ["Pagi","Siang","Malam"].map(s=>({label:"Shift "+s, c:relCounts(base.filter(e=>e.shift===s))}));
+  const grpRows = ["1","2","3","4"].map(g=>({label:"Group "+g, c:relCounts(base.filter(e=>String(e.group)===g))}));
+  const noGrp = base.filter(e=>!e.group || !/^[1-4]$/.test(String(e.group)));
+  if(noGrp.length) grpRows.push({label:"Tanpa group", c:relCounts(noGrp)});
+  const legend = `<div class="chart-legend"><span class="chart-leg"><i class="seg" style="background:var(--bad)"></i>Belum tertangani (X)</span><span class="chart-leg"><i class="seg" style="background:var(--warn)"></i>Tertangani (O)</span><span class="chart-leg"><i class="seg" style="background:var(--ok)"></i>Kembali normal (V)</span></div>`;
+  box.innerHTML = `
+    <div class="rel-sec-h"><h3>Shift yang Sering Melaporkan Abnormal</h3></div>
+    <div class="chart-wrap">${legend}
+      ${base.length ? relBarRows(shiftRows) : `<div class="msg info">Tidak ada data abnormal pada filter ini.</div>`}
+      ${base.length ? `<div style="margin-top:14px;font-size:13px;font-weight:700;">Per Group (yang tercatat mengisi)</div>${relBarRows(grpRows)}` : ""}
+      <div class="rel-note">Dihitung dari shift/group saat abnormal itu PERTAMA kali dilaporkan. 🔺 = terbanyak. Mengikuti filter checklist dan pilihan "sertakan yang tertangani".</div>
+    </div>`;
+}
+
+/* ---------- detail per equipment / material (bisa dibuka-tutup) ---------- */
+function relEquipStats(){
+  const m = {};
+  relBase().forEach(e=>{
+    const id = e.key+"|"+e.idx;
+    const o = m[id] = m[id] || {id:id, key:e.key, title:e.title, label:e.equip, list:[]};
+    o.list.push(e);
+  });
+  return Object.keys(m).map(id=>{ const o = m[id]; o.c = relCounts(o.list); o.n = o.c.total; return o; })
+    .sort((a,b)=>b.n-a.n || a.label.localeCompare(b.label));
+}
+function relEquipAllowed(e){ return !REL.showEquip || !REL.equipOff[e.key+"|"+e.idx]; }
+
+function relToggleEquip(){ REL.showEquip = !REL.showEquip; relRenderEquip(); relRenderList(); }
+
+function relRenderEquip(){
+  const box = relById("rel-equip"); if(!box) return;
+  let html = `<div class="rel-sec-h"><h3>Detail per Equipment / Material</h3>
+    <button class="btn secondary" style="padding:4px 12px;font-size:12.5px;" onclick="relToggleEquip()">${REL.showEquip ? "🙈 Sembunyikan detail" : "👁️ Tampilkan detail"}</button></div>`;
+  if(!REL.showEquip){
+    html += `<div class="rel-note" style="margin-top:-2px;">Disembunyikan supaya halaman ringan. Klik "Tampilkan detail" untuk melihat donat & pareto per equipment/material, dan memilih equipment tertentu.</div>`;
+    box.innerHTML = html; return;
+  }
+  html += `
+    <div class="chart-wrap">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+        <input type="text" id="rel-eq-q" placeholder="Cari equipment / material..." value="${relAttr(REL.equipQ)}" oninput="relEquipQ(this.value)" style="flex:1;min-width:180px;">
+        <button class="btn secondary" style="padding:4px 12px;font-size:12.5px;" onclick="relEquipAll(true)">Pilih semua</button>
+        <button class="btn secondary" style="padding:4px 12px;font-size:12.5px;" onclick="relEquipAll(false)">Kosongkan</button>
+      </div>
+      <div class="rel-eq-list" id="rel-eq-list"></div>
+      <div class="rel-note">Daftar ini hanya berisi equipment/material yang pernah abnormal pada periode & checklist terpilih. Pilihan di sini juga menyaring daftar kejadian di bawah.</div>
+    </div>
+    <div id="rel-eq-charts"></div>`;
+  box.innerHTML = html;
+  relRenderEqPicker(); relRenderEqCharts();
+}
+function relEquipQ(v){ REL.equipQ = v; relRenderEqPicker(); }
+function relRenderEqPicker(){
+  const box = relById("rel-eq-list"); if(!box) return;
+  const q = REL.equipQ.trim().toLowerCase();
+  const eq = relEquipStats().filter(o=>!q || (o.label+" "+o.title).toLowerCase().indexOf(q) !== -1);
+  box.innerHTML = eq.length ? eq.map(o=>`
+    <label class="rel-eq"><input type="checkbox" data-id="${relAttr(o.id)}" ${REL.equipOff[o.id]?"":"checked"} onchange="relSetEquip(this.dataset.id,this.checked)">
+      <span>${relEsc(o.label)} <span class="t">· ${relEsc(o.title)}</span></span><span class="n">${o.n}</span></label>`).join("")
+    : `<div class="msg info" style="margin:6px;">Tidak ada equipment/material yang cocok.</div>`;
+}
+function relSetEquip(id, checked){
+  if(checked) delete REL.equipOff[id]; else REL.equipOff[id] = true;
+  relRenderEqCharts(); relRenderList();
+}
+function relEquipAll(show){
+  relEquipStats().forEach(o=>{ if(show) delete REL.equipOff[o.id]; else REL.equipOff[o.id] = true; });
+  relRenderEqPicker(); relRenderEqCharts(); relRenderList();
+}
+function relRenderEqCharts(){
+  const box = relById("rel-eq-charts"); if(!box) return;
+  const eq = relEquipStats().filter(o=>!REL.equipOff[o.id]);
+  const label = o => o.label + " — " + o.title;
+  const TOP = 10;
+  const top = eq.slice(0, TOP);
+  const rest = eq.slice(TOP);
+  const slices = top.map((o,i)=>({key:"", label:label(o), value:o.n, color:REL_COLORS[i%REL_COLORS.length],
+    sub:`X belum ${o.c.abnormal} · O tertangani ${o.c.tertangani} · V normal ${o.c.normal}`}));
+  if(rest.length) slices.push({key:"", label:"Lainnya ("+rest.length+" equipment)", value:rest.reduce((s,o)=>s+o.n,0), color:"#94a3b8", sub:""});
+  box.innerHTML = `
+    <div class="rel-sec-h"><h3>Equipment / Material dengan Abnormal Terbanyak</h3></div>
+    <div class="rel-two">
+      <div class="chart-wrap">${relDonut(slices, "kejadian")}</div>
+      <div class="chart-wrap">${slices.length ? relLegend(slices, null) : `<div class="msg info">Pilih minimal satu equipment.</div>`}</div>
+    </div>
+    <div class="rel-sec-h"><h3>Diagram Pareto per Equipment / Material</h3></div>
+    <div class="chart-wrap">${relPareto(eq.map(o=>({label:label(o), value:o.n})), 15)}</div>`;
+}
+
+/* ---------- daftar kejadian ---------- */
+function relRenderList(){
+  const box = relById("rel-list"); if(!box) return;
+  const f = REL.f;
+  box.innerHTML = `
+    <div class="rel-sec-h"><h3>Daftar Kejadian Abnormal / Tertangani</h3></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      <select id="rel-f-state" onchange="relSetF('state',this.value)" style="flex:1;min-width:170px;">
+        <option value="all">Semua status</option>
+        <option value="belum">Belum normal (X + O)</option>
+        <option value="abnormal">Belum tertangani (X)</option>
+        <option value="tertangani">Tertangani, belum normal (O)</option>
+        <option value="normal">Sudah kembali normal (V)</option>
+      </select>
+      <select id="rel-f-shift" onchange="relSetF('shift',this.value)" style="flex:1;min-width:130px;">
+        <option value="">Semua shift</option><option>Pagi</option><option>Siang</option><option>Malam</option>
+      </select>
+      <select id="rel-f-chk" onchange="relSetF('chk',this.value)" style="flex:1;min-width:150px;">
+        <option value="">Semua checklist</option>
+        ${REL.data.checklists.filter(c=>!REL.hideChk[c.key]).map(c=>`<option value="${relAttr(c.key)}">${relEsc(c.title)}</option>`).join("")}
+      </select>
+      <input type="text" id="rel-f-q" placeholder="Cari equipment / catatan..." value="${relAttr(f.q)}" oninput="relSetF('q',this.value,true)" style="flex:1.4;min-width:170px;">
+    </div>
+    <div id="rel-list-body"></div>`;
+  relById("rel-f-state").value = f.state;
+  relById("rel-f-shift").value = f.shift;
+  if(f.chk && REL.hideChk[f.chk]) f.chk = "";
+  relById("rel-f-chk").value = f.chk;
+  relRenderListBody();
+}
+function relSetF(which, val, keepFocus){
+  REL.f[which] = val; REL.limit = 100;
+  relRenderListBody();
+}
+function relListFiltered(){
+  const f = REL.f, q = (f.q||"").trim().toLowerCase();
+  const so = {Pagi:0, Siang:1, Malam:2};
+  return relList().filter(e=>{
+    if(f.state === "belum"){ if(e.state === "normal") return false; }
+    else if(f.state !== "all" && e.state !== f.state) return false;
+    if(f.shift && e.shift !== f.shift) return false;
+    if(f.chk && e.key !== f.chk) return false;
+    if(!relEquipAllowed(e)) return false;
+    if(q && (e.equip+" "+e.title+" "+(e.comment||"")).toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  }).sort((a,b)=> a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : (so[b.shift]-so[a.shift]) || a.title.localeCompare(b.title));
+}
+function relRenderListBody(){
+  const box = relById("rel-list-body"); if(!box) return;
+  const all = relListFiltered();
+  REL.view = all.slice(0, REL.limit);
+  const span = (x)=> x ? `${relEsc(relDur(x.shifts))}<div class="rel-note" style="margin:0;">${relEsc(x.tanggal)} · ${relEsc(x.shift)}</div>` : "";
+  const rows = REL.view.map((e,i)=>{
+    const st = REL_STATE[e.state];
+    const handledCell = e.handled ? span(e.handled)
+      : (e.state === "abnormal" ? `<span style="color:var(--bad);">Belum ditangani</span><div class="rel-note" style="margin:0;">sudah ${relEsc(relDur(e.ageShifts))}</div>` : "-");
+    const normalCell = e.normal ? span(e.normal)
+      : `<span style="color:var(--muted);">Belum normal</span><div class="rel-note" style="margin:0;">sudah ${relEsc(relDur(e.ageShifts))}</div>`;
+    return `<tr class="dash-row" tabindex="0" onclick="relOpenRow(${i})" onkeydown="if(event.key==='Enter')relOpenRow(${i})" title="Klik untuk membuka checklist ini">
+      <td style="white-space:nowrap;">${relEsc(e.tanggal)}</td>
+      <td>${relEsc(e.shift)}${e.group?`<div class="rel-note" style="margin:0;">Group ${relEsc(e.group)}</div>`:""}</td>
+      <td>${relEsc(e.title)}</td>
+      <td>${relEsc(e.equip)}</td>
+      <td><span class="rel-badge ${st.cls}">${relEsc(st.short)}</span></td>
+      <td>${handledCell}</td><td>${normalCell}</td>
+      <td style="max-width:220px;">${relEsc(e.comment||"")}</td></tr>`;
+  }).join("");
+  box.innerHTML = all.length ? `
+    <div class="rel-note" style="margin:0 0 6px;">${all.length} kejadian${all.length>REL.view.length?` (menampilkan ${REL.view.length} terbaru)`:""}. Klik baris untuk membuka checklist pada tanggal & shift itu.</div>
+    <div style="overflow-x:auto;"><table class="chk-table"><thead><tr><th>Tanggal</th><th>Shift</th><th>Checklist</th><th>Equipment / Material</th><th>Status</th><th>Ditangani setelah</th><th>Kembali normal setelah</th><th>Catatan</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${all.length>REL.view.length?`<div style="text-align:center;margin-top:10px;"><button class="btn secondary" onclick="REL.limit+=200;relRenderListBody()">Tampilkan lebih banyak</button></div>`:""}`
+    : `<div class="msg info">Tidak ada kejadian yang cocok dengan filter.</div>`;
+}
+
+// Klik baris -> buka checklist pada tanggal & shift kejadian itu.
+async function relOpenRow(i){
+  const e = REL.view && REL.view[i];
+  if(!e) return;
+  REL.scrollY = window.scrollY;
+  try{
+    await openChecklistSetup(e.key);
+    CURRENT.fromDashboard = true;
+    CURRENT.backKind = "reliab";
+    const dateEl = relById("su-tanggal"), shiftEl = relById("su-shift");
+    if(dateEl) dateEl.value = e.tanggal;
+    if(shiftEl) shiftEl.value = e.shift;
+    await openChecklistDirect();
+  }catch(err){
+    alert("Gagal membuka checklist: " + err.message);
   }
 }
 
@@ -1245,8 +1759,8 @@ function renderChecklistForm(){
       </div>`).join("");
 
   const header = el(`
-    ${crumbBar([{label:"🏠 Menu Utama", fn:"renderHome()"}, (CURRENT.fromDashboard ? {label:"📊 Dashboard", fn:"backToDashboard()"} : {label:"Checklist", fn:"renderChecklistPicker()"}), {label:def.title, fn:`openChecklistSetup('${CURRENT.checklistKey}')`}, {label:"Isi Form"}])}
-    ${CURRENT.fromDashboard ? `<div class="no-print" style="margin:4px 0 10px;"><button class="btn secondary" onclick="backToDashboard()">← Kembali ke Dashboard</button></div>` : ""}
+    ${crumbBar([{label:"🏠 Menu Utama", fn:"renderHome()"}, (CURRENT.fromDashboard ? {label:dashBackLabel(), fn:"backToDashboard()"} : {label:"Checklist", fn:"renderChecklistPicker()"}), {label:def.title, fn:`openChecklistSetup('${CURRENT.checklistKey}')`}, {label:"Isi Form"}])}
+    ${CURRENT.fromDashboard ? `<div class="no-print" style="margin:4px 0 10px;"><button class="btn secondary" onclick="backToDashboard()">← Kembali ke ${CURRENT.backKind === "reliab" ? "Equipment Reliability" : "Dashboard"}</button></div>` : ""}
     <h2>${def.title} &nbsp; <small style="color:var(--muted);font-weight:400;">${docNoOf(CURRENT.checklistKey, def) ? dashEsc(docNoOf(CURRENT.checklistKey, def)) : ""}</small></h2>
     <div class="formbar">
       <div class="fld"><label>Tanggal</label><div><b>${CURRENT.tanggal}</b></div></div>
@@ -1291,7 +1805,7 @@ function renderChecklistForm(){
         <div class="big">🔒</div>
         <h3>Laporan periode ini sudah FINAL</h3>
         <p>Laporan untuk tanggal/shift ini sudah dikirim final oleh shift bertugas dan terkunci.<br>
-        Hubungi Superintendent atau Engineer jika perlu perubahan.</p>
+        Hubungi Engineer jika perlu perubahan.</p>
       </div>
     `));
     return;
@@ -1401,16 +1915,11 @@ function renderChecklistForm(){
 
   // savebar - "Simpan" untuk yang aktif di tahap ini, satu tombol
   // maju sesuai STAGE_NEXT, dan "Kembalikan ke Draft" dari status apa pun
-  // selain Draft (Engineer; Superintendent hanya di tahapnya / Final).
+  // selain Draft (hanya Engineer).
   const canSaveProgress = isActiveRoleForStatus(SESSION.role, statusEff);
   const stageInfo = STAGE_NEXT[statusEff];
   const canAdvance = stageInfo && (SESSION.role === stageInfo.byRole || SESSION.role === "engineer");
-  // Engineer: dari status apa pun. Superintendent: hanya saat laporan
-  // menunggu dirinya (dikirim Supervisor) atau sudah Final.
-  const canRevert = statusEff !== "Draft" && (
-    SESSION.role === "engineer" ||
-    (SESSION.role === "superintendent" && (statusEff === "Menunggu Superintendent" || statusEff === "Final"))
-  );
+  const canRevert = statusEff !== "Draft" && SESSION.role === "engineer";
   const canExportPdf = ["supervisor","superintendent","engineer"].includes(SESSION.role);
   const canExportDay = SESSION.role === "engineer";
   const viewOnlyNote = (!canSaveProgress && !isFinal)
@@ -1418,7 +1927,7 @@ function renderChecklistForm(){
     : "";
   const savebar = el(`
     <div class="savebar no-print">
-      ${CURRENT.fromDashboard ? `<button class="btn secondary" onclick="backToDashboard()">← Dashboard</button>` : ""}
+      ${CURRENT.fromDashboard ? `<button class="btn secondary" onclick="backToDashboard()">← ${CURRENT.backKind === "reliab" ? "Reliability" : "Dashboard"}</button>` : ""}
       <div class="autosave-note" id="autosaveNote">${viewOnlyNote}</div>
       ${canExportPdf ? `<button class="btn secondary" onclick="window.print()">🖨️ Export PDF</button>` : ""}
       ${canExportDay ? `<button class="btn secondary" onclick="exportDayPdf()">🖨️ Export PDF (1 Hari - Semua Shift)</button>` : ""}
@@ -1604,8 +2113,8 @@ async function advanceStage(){
   const hasSig = pad && (pad.hasDrawing || pad.existingImg);
   if(!hasSig){ alert("Tanda tangan " + ROLE_LABEL[stageInfo.needsSig] + " wajib diisi terlebih dahulu."); return; }
   const confirmMsg = stageInfo.nextStatus === "Final"
-    ? "Kirim laporan sebagai FINAL? Setelah final, operator & supervisor tidak bisa mengubah/melihat lagi (kecuali dikembalikan ke Draft oleh Superintendent/Engineer)."
-    : `${stageInfo.label}? Setelah dikirim, laporan ini tidak bisa diedit lagi kecuali dikembalikan ke Draft oleh Superintendent/Engineer.`;
+    ? "Kirim laporan sebagai FINAL? Setelah final, operator & supervisor tidak bisa mengubah/melihat lagi (kecuali dibuka kembali oleh Engineer)."
+    : `${stageInfo.label}? Setelah dikirim, laporan ini tidak bisa diedit lagi kecuali dibuka kembali oleh Engineer.`;
   if(!confirm(confirmMsg)) return;
   const payload = Object.assign({
     checklistName: CURRENT.checklistKey, tanggal: CURRENT.tanggal, shift: CURRENT.shift, group: CURRENT.group
@@ -1621,8 +2130,7 @@ async function advanceStage(){
 }
 
 async function revertToDraft(){
-  const wasFinal = CURRENT.record && CURRENT.record.status === "Final";
-  if(!confirm("Kembalikan laporan ini menjadi DRAFT? Operator/Supervisor akan bisa mengedit kembali" + (wasFinal ? ", dan status FINAL dibatalkan." : ".") + " Alurnya harus diulang: Operator → Supervisor → Superintendent.")) return;
+  if(!confirm("Kembalikan laporan ini menjadi DRAFT? Operator/Supervisor akan bisa mengedit kembali.")) return;
   try{
     const data = await api("setDraft", {id: CURRENT.record.id});
     CURRENT.record = data;
