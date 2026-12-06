@@ -1261,6 +1261,11 @@ function relCounts(list){
   c.recCount = Object.keys(c.recs).length;
   return c;
 }
+// Keterangan kecil di bawah nama: kondisi kejadian-kejadian itu SEKARANG.
+function relStatSub(c){
+  return "Sekarang: " + c.abnormal + " masih abnormal belum tertangani (X) · " + c.tertangani + " tertangani, menunggu normal (O) · " + c.normal + " sudah kembali normal (V)";
+}
+const REL_STAT_NOTE = "Angka besar = jumlah <b>kejadian</b> abnormal pada periode (setiap kali sebuah item berubah menjadi X atau O dihitung 1 kejadian). Keterangan kecil di bawah nama = kondisi kejadian-kejadian itu <b>saat ini</b>: berapa yang masih X, berapa yang O (menunggu normal), dan berapa yang sudah kembali V (normal) sampai data terakhir.";
 const relR1 = v => String(Math.round(v*10)/10).replace(".",",");
 function relDur(shifts){
   if(shifts == null) return "-";
@@ -1492,7 +1497,7 @@ function relHtmlChk(ix){
   const slices = Object.keys(by).map(k=>{
     const c = relCounts(by[k].list);
     return {key:k, label:by[k].title, value:c.total, color:relColorOfChk(k),
-      sub:`X belum ${c.abnormal} · O tertangani ${c.tertangani} · V normal ${c.normal}`};
+      sub:relStatSub(c)};
   }).sort((a,b)=>b.value-a.value);
   const incl = ix
     ? `<label class="type-chk"><input type="checkbox" ${REL.inclHandled?"checked":""} onchange="relSetIncl(this.checked)"> Sertakan yang sudah tertangani (O)</label>`
@@ -1503,7 +1508,7 @@ function relHtmlChk(ix){
   });
   return `
     <div class="rel-sec-h"><h3>Checklist dengan Abnormal Terbanyak</h3>${incl}</div>
-    <div class="rel-note" style="margin:-2px 0 8px;">${REL.inclHandled ? "Menghitung semua kejadian (X maupun O)." : "Hanya kejadian yang pernah berstatus X (abnormal belum tertangani)."}</div>
+    <div class="rel-note" style="margin:-2px 0 8px;">${REL.inclHandled ? "Menghitung semua kejadian (X maupun O)." : "Hanya kejadian yang pernah berstatus X (abnormal belum tertangani)."} ${REL_STAT_NOTE}</div>
     <div class="rel-two">
       <div class="chart-wrap">${relDonut(slices, "kejadian")}</div>
       <div class="chart-wrap">${slices.length ? relLegend(slices, ix ? "relGoChk" : null, ix) : `<div class="msg info">Tidak ada data.</div>`}</div>
@@ -1547,7 +1552,7 @@ function relHtmlEquipCharts(ix){
   const topN = REL.topDonut;
   const top = eq.slice(0, topN), rest = eq.slice(topN);
   const slices = top.map((o,i)=>({key:"", label:label(o), value:o.n, color:relColor(i),
-    sub:`X belum ${o.c.abnormal} · O tertangani ${o.c.tertangani} · V normal ${o.c.normal}`}));
+    sub:relStatSub(o.c)}));
   if(rest.length) slices.push({key:"", label:"Lainnya ("+rest.length+" "+REL_LEVELS[REL.level].label.toLowerCase()+")", value:rest.reduce((s,o)=>s+o.n,0), color:"#94a3b8",
     rest: rest.map(o=>({label:label(o), value:o.n})),
     sub:"gabungan "+rest.length+" "+REL_LEVELS[REL.level].label.toLowerCase()+" lain di luar "+topN+" teratas"});
@@ -1555,6 +1560,7 @@ function relHtmlEquipCharts(ix){
     .map(o=>({label:o.label, sub:o.title, list:o.list}));
   return `
     <div class="rel-sec-h"><h3>${relEsc(REL_LEVELS[REL.level].label)} dengan Abnormal Terbanyak</h3>${ix ? relTopSel("topDonut",[5,8,10,12,15,20,999]) : ""}</div>
+    <div class="rel-note" style="margin:-2px 0 8px;">${REL_STAT_NOTE}</div>
     <div class="rel-two">
       <div class="chart-wrap">${relDonut(slices, "kejadian")}</div>
       <div class="chart-wrap">${slices.length ? relLegend(slices, null, ix) : `<div class="msg info">Pilih minimal satu equipment.</div>`}</div>
@@ -1836,17 +1842,29 @@ async function relExport(kind, scope){
     const root = relPrepareExport(scope, "rel-capturing");
     await new Promise(r=>setTimeout(r, 250));
     const w = root.offsetWidth, h = root.scrollHeight;
-    const scale = Math.max(0.5, Math.min(2, Math.sqrt(60e6 / (w*h))));
-    const canvas = await html2canvas(root, {scale:scale, backgroundColor:"#ffffff", useCORS:true, logging:false, windowWidth:w});
-    const PART = 14000, parts = Math.ceil(canvas.height / PART);
+    // Satu gambar utuh selama tinggi kanvas masih aman bagi browser (~30.000 px);
+    // skala turun otomatis bila perlu. Hanya laporan yang SANGAT panjang yang
+    // dipotong per bagian (kurangi "Jumlah kejadian di daftar" untuk menghindarinya).
+    const MAXPX = 30000;
+    let scale = Math.min(2, MAXPX / h, Math.sqrt(100e6 / (w*h)));
+    const canvases = [];
+    if(scale >= 0.8){
+      canvases.push(await html2canvas(root, {scale:scale, backgroundColor:"#ffffff", useCORS:true, logging:false, windowWidth:w}));
+    }else{
+      scale = 1;
+      const CH = 9000;
+      for(let y=0; y<h; y+=CH){
+        const hh = Math.min(CH, h - y);
+        relExportMsg("Menyiapkan gambar... bagian " + (canvases.length+1) + "/" + Math.ceil(h/CH));
+        canvases.push(await html2canvas(root, {scale:scale, backgroundColor:"#ffffff", useCORS:true, logging:false, windowWidth:w,
+          x: 0, y: y, width: w, height: hh})); // x/y relatif terhadap elemen laporan
+      }
+    }
+    const parts = canvases.length;
     for(let i=0; i<parts; i++){
-      const y = i*PART, ph = Math.min(PART, canvas.height - y);
-      const c = document.createElement("canvas");
-      c.width = canvas.width; c.height = ph;
-      c.getContext("2d").drawImage(canvas, 0, y, canvas.width, ph, 0, 0, canvas.width, ph);
-      const blob = await new Promise(r=>c.toBlob(r, "image/png"));
+      const blob = await new Promise(res=>canvases[i].toBlob(res, "image/png"));
       relDownloadBlob(blob, fname + (parts>1 ? "_bagian" + (i+1) : "") + ".png");
-      if(parts > 1) await new Promise(r=>setTimeout(r, 400));
+      if(parts > 1) await new Promise(res=>setTimeout(res, 400));
     }
     relExportMsg(parts>1 ? "Selesai ("+parts+" gambar karena panjang)." : "Selesai.");
     setTimeout(()=>relExportMsg(""), 4000);
